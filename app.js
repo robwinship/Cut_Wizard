@@ -54,7 +54,13 @@
     s.trim = newTrim();
     return s;
   }
-  function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  // Every edit goes through save(), which also refreshes results that are on screen.
+  let refreshTimer = null;
+  function save() {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => { if (!$('results').hidden) runOptimize(true); }, 300);
+  }
 
   const cur = () => state[state.tab];
   const isSheet = () => state.tab === 'sheet';
@@ -325,17 +331,27 @@
     return { stocks, cuts, opts, errors };
   }
 
-  function runOptimize() {
+  // auto = re-run after an edit: don't scroll, and keep the old results (marked out of date) while inputs are incomplete.
+  function runOptimize(auto) {
     const { stocks, cuts, opts, errors, splices } = collect();
     const out = $('results');
     out.hidden = false;
+    if (errors.length && auto === true) {
+      const old = out.querySelector('.stale-note');
+      if (old) old.remove();
+      out.classList.add('stale');
+      out.insertAdjacentHTML('afterbegin', '<p class="stale-note warn">Results are out of date until these are fixed: ' +
+        errors.map(esc).join(' ') + '</p>');
+      return;
+    }
+    out.classList.remove('stale');
     if (errors.length) {
       out.innerHTML = '<h2>Please fix these first</h2><ul>' + errors.map(e => `<li class="warn">${esc(e)}</li>`).join('') + '</ul>';
       return;
     }
     const res = isSheet() ? O.optimize2D(stocks, cuts, opts) : O.optimize1D(stocks, cuts, opts);
     out.innerHTML = renderResults(res, cuts, opts, splices);
-    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (auto !== true) out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   const money = v => '$' + v.toFixed(2);
