@@ -1,0 +1,369 @@
+/* Cut Wizard UI: inputs, saving, rendering. Depends on optimizer.js (window.CutOptimizer). */
+(function () {
+  'use strict';
+  const O = window.CutOptimizer;
+  const STORE_KEY = 'cutWizard.v1';
+
+  // Presets in inches; converted to mm when metric is selected.
+  const PRESETS = {
+    board: [
+      { name: '2x4 x 8\'', length: 96 }, { name: '2x4 x 10\'', length: 120 },
+      { name: '2x4 x 12\'', length: 144 }, { name: '2x4 x 16\'', length: 192 },
+      { name: '2x6 x 8\'', length: 96 }, { name: '2x6 x 12\'', length: 144 },
+    ],
+    sheet: [
+      { name: 'Drywall 4x8', length: 96, width: 48 }, { name: 'Drywall 4x12', length: 144, width: 48 },
+      { name: 'Plywood 4x8', length: 96, width: 48 },
+    ],
+  };
+
+  const DEFAULTS = {
+    units: 'imperial',
+    tab: 'board',
+    board: { kerf: '1/8', trim: '0', minOff: '12', stocks: [], cuts: [] },
+    sheet: { kerf: '0', trim: '0', minOff: '6', stocks: [], cuts: [] },
+  };
+
+  let state = load();
+  const $ = id => document.getElementById(id);
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (s && s.board && s.sheet) return s;
+    } catch (e) { /* ignore */ }
+    const s = JSON.parse(JSON.stringify(DEFAULTS));
+    s.board.stocks.push({ name: '2x4 x 8\'', length: "8'", qty: '', price: '' });
+    s.board.cuts.push({ label: 'Stud', length: '', qty: '1' });
+    s.sheet.stocks.push({ name: 'Drywall 4x8', length: "8'", width: "4'", qty: '', price: '' });
+    s.sheet.cuts.push({ label: 'Panel', length: '', width: '', qty: '1', rotate: true });
+    return s;
+  }
+  function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+
+  const cur = () => state[state.tab];
+  const isSheet = () => state.tab === 'sheet';
+  const fmt = v => O.formatLength(v, state.units);
+  const parse = v => O.parseLength(v, state.units);
+  const fromInches = inch => state.units === 'metric' ? String(Math.round(inch * 25.4)) : O.formatLength(inch, 'imperial');
+
+  // ---------- Rendering inputs ----------
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  function renderAll() {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+    $('set-units').value = state.units;
+    $('set-kerf').value = cur().kerf;
+    $('set-trim').value = cur().trim;
+    $('set-minoff').value = cur().minOff;
+    $('unit-hint').textContent = state.units === 'metric'
+      ? 'Enter all sizes in millimetres, e.g. 2440.'
+      : 'Enter sizes like 96, 87 1/2, 7\' 3-1/2", or 8\'. A bare number means inches.';
+    $('rotate-hint').textContent = isSheet()
+      ? 'Untick "Rotate" for pieces whose grain direction matters (e.g. plywood).'
+      : '';
+    renderStockTable();
+    renderCutTable();
+    renderPresets();
+  }
+
+  function renderStockTable() {
+    const sheet = isSheet();
+    let h = '<tr><th>Name</th><th>Length</th>' + (sheet ? '<th>Width</th>' : '') + '<th>Qty</th><th>Price</th><th></th></tr>';
+    cur().stocks.forEach((s, i) => {
+      h += '<tr>' +
+        cell('stocks', i, 'name', s.name) +
+        cell('stocks', i, 'length', s.length, true) +
+        (sheet ? cell('stocks', i, 'width', s.width, true) : '') +
+        cell('stocks', i, 'qty', s.qty, false, 'any') +
+        cell('stocks', i, 'price', s.price, false, '$') +
+        `<td class="del-cell"><button class="del" data-del="stocks" data-i="${i}" title="Remove">✕</button></td></tr>`;
+    });
+    $('stock-table').innerHTML = h;
+  }
+
+  function renderCutTable() {
+    const sheet = isSheet();
+    let h = '<tr><th>Label</th><th>Length</th>' + (sheet ? '<th>Width</th>' : '') + '<th>Qty</th>' +
+      (sheet ? '<th>Rotate</th>' : '') + '<th></th></tr>';
+    cur().cuts.forEach((c, i) => {
+      h += '<tr>' +
+        cell('cuts', i, 'label', c.label) +
+        cell('cuts', i, 'length', c.length, true) +
+        (sheet ? cell('cuts', i, 'width', c.width, true) : '') +
+        cell('cuts', i, 'qty', c.qty) +
+        (sheet ? `<td data-label="Rotate"><input type="checkbox" data-list="cuts" data-i="${i}" data-f="rotate" ${c.rotate ? 'checked' : ''}></td>` : '') +
+        `<td class="del-cell"><button class="del" data-del="cuts" data-i="${i}" title="Remove">✕</button></td></tr>`;
+    });
+    $('cut-table').innerHTML = h;
+  }
+
+  function cell(list, i, f, v, isLen, placeholder) {
+    const bad = isLen && v !== '' && v != null && !(parse(v) > 0) ? ' bad' : '';
+    const labels = { name: "Name", label: "Label", length: "Length", width: "Width", qty: "Qty", price: "Price" };
+    const mode = (f === "qty" || f === "price") ? " inputmode=\"decimal\"" : "";
+    return `<td data-label="${labels[f]}"><input type="text"${mode} class="${bad.trim()}" data-list="${list}" data-i="${i}" data-f="${f}" value="${esc(v)}" placeholder="${placeholder || ''}"></td>`;
+  }
+
+  function renderPresets() {
+    let h = '<option value="">Add a preset…</option>';
+    PRESETS[state.tab].forEach((p, i) => { h += `<option value="${i}">${esc(p.name)}</option>`; });
+    $('stock-preset').innerHTML = h;
+  }
+
+  // ---------- Events ----------
+
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+    state.tab = b.dataset.tab; save(); renderAll(); $('results').hidden = true;
+  }));
+
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (!t.dataset.list) return;
+    const row = cur()[t.dataset.list][Number(t.dataset.i)];
+    row[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value;
+    if (t.dataset.f === 'length' || t.dataset.f === 'width') {
+      t.classList.toggle('bad', t.value !== '' && !(parse(t.value) > 0));
+    }
+    save();
+  });
+
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (t.dataset.del) {
+      cur()[t.dataset.del].splice(Number(t.dataset.i), 1);
+      save(); renderAll();
+    }
+  });
+
+  $('set-units').addEventListener('change', e => { state.units = e.target.value; save(); renderAll(); });
+  $('set-kerf').addEventListener('input', e => { cur().kerf = e.target.value; save(); });
+  $('set-trim').addEventListener('input', e => { cur().trim = e.target.value; save(); });
+  $('set-minoff').addEventListener('input', e => { cur().minOff = e.target.value; save(); });
+
+  $('add-stock').addEventListener('click', () => {
+    cur().stocks.push(isSheet() ? { name: '', length: '', width: '', qty: '', price: '' } : { name: '', length: '', qty: '', price: '' });
+    save(); renderAll();
+  });
+  $('stock-preset').addEventListener('change', e => {
+    const p = PRESETS[state.tab][Number(e.target.value)];
+    if (!p) return;
+    const row = { name: p.name, length: fromInches(p.length), qty: '', price: '' };
+    if (p.width) row.width = fromInches(p.width);
+    cur().stocks.push(row);
+    save(); renderAll();
+  });
+  $('add-cut').addEventListener('click', () => {
+    cur().cuts.push(isSheet() ? { label: '', length: '', width: '', qty: '1', rotate: true } : { label: '', length: '', qty: '1' });
+    save(); renderAll();
+  });
+  $('clear-cuts').addEventListener('click', () => {
+    if (!confirm('Remove all cuts from this list?')) return;
+    cur().cuts = []; save(); renderAll(); $('results').hidden = true;
+  });
+  $('print').addEventListener('click', () => window.print());
+  $('optimize').addEventListener('click', runOptimize);
+  $('load-sample').addEventListener('click', loadSample);
+
+  function loadSample() {
+    if (!confirm('Replace the current ' + (isSheet() ? 'sheet' : 'lumber') + ' list with a sample project?')) return;
+    state.units = 'imperial';
+    if (isSheet()) {
+      Object.assign(state.sheet, {
+        kerf: '0', trim: '0', minOff: '6',
+        stocks: [
+          { name: 'Drywall 4x8', length: "8'", width: "4'", qty: '', price: '14' },
+          { name: 'Drywall 4x12', length: "12'", width: "4'", qty: '', price: '20' },
+        ],
+        cuts: [
+          { label: 'Wall A', length: "11' 6", width: "4'", qty: '2', rotate: true },
+          { label: 'Wall B', length: "9' 2", width: "4'", qty: '2', rotate: true },
+          { label: 'Over door', length: '36', width: '14', qty: '1', rotate: true },
+          { label: 'Under window', length: '40', width: '30', qty: '2', rotate: true },
+          { label: 'Closet return', length: '22', width: '48', qty: '2', rotate: true },
+        ],
+      });
+    } else {
+      Object.assign(state.board, {
+        kerf: '1/8', trim: '0', minOff: '12',
+        stocks: [
+          { name: '2x6 x 8\'', length: "8'", qty: '', price: '6.50' },
+          { name: '2x6 x 10\'', length: "10'", qty: '', price: '8.20' },
+          { name: '2x6 x 12\'', length: "12'", qty: '', price: '9.90' },
+        ],
+        cuts: [
+          { label: 'Joist', length: "9' 9", qty: '8' },
+          { label: 'Rim', length: "7' 3-1/2", qty: '2' },
+          { label: 'Blocking', length: '22 1/2', qty: '6' },
+          { label: 'Stair stringer', length: "5' 2", qty: '3' },
+        ],
+      });
+    }
+    save(); renderAll(); runOptimize();
+  }
+
+  // ---------- Optimize & results ----------
+
+  function collect() {
+    const errors = [];
+    const sheet = isSheet();
+    const num = (v, what) => { const n = parse(v); if (!(n >= 0)) errors.push(`${what}: "${v}" is not a valid size`); return n || 0; };
+    const opts = {
+      kerf: num(cur().kerf || '0', 'Kerf'),
+      trim: num(cur().trim || '0', 'Edge trim'),
+      minOffcut: num(cur().minOff || '0', 'Keep offcuts'),
+    };
+    const stocks = [];
+    cur().stocks.forEach((s, i) => {
+      if (!s.length && !s.name) return;
+      const L = parse(s.length), W = sheet ? parse(s.width) : 0;
+      const name = s.name || `Stock ${i + 1}`;
+      if (!(L > 0) || (sheet && !(W > 0))) { errors.push(`Stock "${name}": enter a valid size`); return; }
+      const qty = String(s.qty).trim() === '' ? Infinity : Math.floor(Number(s.qty));
+      if (!(qty >= 0)) { errors.push(`Stock "${name}": qty must be a number or blank`); return; }
+      const price = Number(String(s.price).replace(/[$,]/g, '')) || 0;
+      // For sheets, keep length as the long side for nicer drawings
+      stocks.push(sheet ? { name, length: Math.max(L, W), width: Math.min(L, W), qty, price } : { name, length: L, qty, price });
+    });
+    const cuts = [];
+    cur().cuts.forEach((c, i) => {
+      if (!c.length && !c.label) return;
+      const L = parse(c.length), W = sheet ? parse(c.width) : 0;
+      const label = c.label || `Cut ${i + 1}`;
+      if (!(L > 0) || (sheet && !(W > 0))) { errors.push(`Cut "${label}": enter a valid size`); return; }
+      const qty = Math.floor(Number(c.qty || 1));
+      if (!(qty > 0)) { errors.push(`Cut "${label}": qty must be at least 1`); return; }
+      cuts.push(sheet ? { label, length: L, width: W, qty, rotate: !!c.rotate } : { label, length: L, qty });
+    });
+    if (!stocks.length) errors.push('Add at least one stock size.');
+    if (!cuts.length) errors.push('Add at least one cut.');
+    return { stocks, cuts, opts, errors };
+  }
+
+  function runOptimize() {
+    const { stocks, cuts, opts, errors } = collect();
+    const out = $('results');
+    out.hidden = false;
+    if (errors.length) {
+      out.innerHTML = '<h2>Please fix these first</h2><ul>' + errors.map(e => `<li class="warn">${esc(e)}</li>`).join('') + '</ul>';
+      return;
+    }
+    const res = isSheet() ? O.optimize2D(stocks, cuts, opts) : O.optimize1D(stocks, cuts, opts);
+    out.innerHTML = renderResults(res, cuts, opts);
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  const money = v => '$' + v.toFixed(2);
+  const area = a => state.units === 'metric' ? (a / 1e6).toFixed(2) + ' m²' : (a / 144).toFixed(1) + ' sq ft';
+
+  function renderResults(res, cuts, opts) {
+    const sheet = res.kind === 'sheet';
+    const pieceCount = cuts.reduce((t, c) => t + c.qty, 0);
+    let h = '<h2>Recommended layout</h2><div class="summary">';
+    h += stat(res.count, sheet ? 'sheets needed' : 'boards needed');
+    if (res.priced) h += stat(money(res.cost), 'material cost');
+    h += stat(res.wastePct.toFixed(1) + '%', 'waste (incl. offcuts)');
+    h += stat((pieceCount - res.unplaced.length) + ' / ' + pieceCount, 'pieces placed');
+    h += '</div>';
+
+    if (res.unplaced.length) {
+      h += '<p class="warn">Could not place: ' + res.unplaced.map(p => esc(p.label) + ' (' + sizeStr(p, sheet) + ')').join(', ') +
+        '. They are larger than every stock size, or you ran out of stock.</p>';
+    }
+
+    h += '<h3>Shopping list</h3><table class="list"><tr><th>Stock</th><th>Size</th><th>Qty</th>' + (res.priced ? '<th>Cost</th>' : '') + '</tr>';
+    res.purchase.forEach(p => {
+      h += `<tr><td>${esc(p.stock.name)}</td><td>${sizeStr(p.stock, sheet)}</td><td>${p.count}</td>` +
+        (res.priced ? `<td>${money(p.cost)}</td>` : '') + '</tr>';
+    });
+    h += '</table>';
+
+    const kerfNote = opts.kerf ? ` Each cut removes ${fmt(opts.kerf)} of kerf.` : '';
+    h += `<p class="hint">Diagrams are to scale.${kerfNote}</p>`;
+
+    res.boards.forEach(b => { h += sheet ? renderSheet(b, opts) : renderBoard(b, opts); });
+
+    const offcuts = collectOffcuts(res, sheet);
+    if (offcuts.length) {
+      h += '<h3>Reusable offcuts</h3><ul>' + offcuts.map(o => `<li>${o}</li>`).join('') + '</ul>';
+    }
+    if (sheet) h += `<p class="hint">Total stock ${area(res.totalStock)}, pieces ${area(res.totalUsed)}.</p>`;
+    return h;
+  }
+
+  function stat(v, label) { return `<div class="stat"><b>${v}</b><span>${label}</span></div>`; }
+  function sizeStr(x, sheet) { return sheet ? fmt(x.length) + ' × ' + fmt(x.width) : fmt(x.length); }
+
+  // Stable color per cut line
+  function color(i) {
+    const hues = [30, 200, 120, 280, 0, 60, 170, 330, 240, 90];
+    return `hsl(${hues[i % hues.length]} 55% 78%)`;
+  }
+
+  function renderBoard(b, opts) {
+    const W = 900, H = 46, s = W / b.stock.length;
+    let svg = `<svg viewBox="0 0 ${W + 2} ${H + 2}" width="${W + 2}" xmlns="http://www.w3.org/2000/svg">` + hatchDef() +
+      `<rect x="1" y="1" width="${W}" height="${H}" fill="url(#hatch)" stroke="#555"/>`;
+    b.pieces.forEach(pl => {
+      const x = 1 + pl.offset * s, w = pl.piece.length * s;
+      svg += `<rect x="${x}" y="1" width="${w}" height="${H}" fill="${color(pl.piece.cutIndex)}" stroke="#8a5a2b"/>`;
+      if (w > 40) svg += `<text x="${x + w / 2}" y="${H / 2 - 2}" font-size="12" text-anchor="middle">${esc(pl.piece.label)}</text>` +
+        `<text x="${x + w / 2}" y="${H / 2 + 13}" font-size="11" text-anchor="middle">${esc(fmt(pl.piece.length))}</text>`;
+    });
+    svg += '</svg>';
+    let steps = '<ol>';
+    let pos = opts.trim || 0;
+    if (opts.trim) steps += `<li>Trim ${fmt(opts.trim)} off the end.</li>`;
+    b.pieces.forEach(pl => {
+      pos = pl.offset + pl.piece.length;
+      steps += `<li>Mark at ${fmt(pos)} from the end and cut: <b>${esc(pl.piece.label)}</b> (${fmt(pl.piece.length)})</li>`;
+    });
+    steps += '</ol>';
+    const left = b.remainder > 0.01 ? ` · left over ${fmt(b.remainder)}` + (b.offcut ? ' (keep)' : ' (scrap)') : '';
+    return `<div class="layout"><h3>Board ${b.number}: ${esc(b.stock.name)} (${fmt(b.stock.length)})${left}</h3>${svg}${steps}</div>`;
+  }
+
+  function renderSheet(sh, opts) {
+    const maxW = 640;
+    const sc = maxW / sh.stock.length;
+    const W = sh.stock.length * sc, H = sh.stock.width * sc;
+    let svg = `<svg viewBox="0 0 ${W + 2} ${H + 2}" width="${W + 2}" xmlns="http://www.w3.org/2000/svg">` + hatchDef() +
+      `<rect x="1" y="1" width="${W}" height="${H}" fill="url(#hatch)" stroke="#555"/>`;
+    sh.placements.forEach(pl => {
+      const x = 1 + pl.x * sc, y = 1 + pl.y * sc, w = pl.w * sc, h = pl.h * sc;
+      svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color(pl.piece.cutIndex)}" stroke="#8a5a2b"/>`;
+      if (w > 44 && h > 26) {
+        svg += `<text x="${x + w / 2}" y="${y + h / 2 - 3}" font-size="12" text-anchor="middle">${esc(pl.piece.label)}</text>` +
+          `<text x="${x + w / 2}" y="${y + h / 2 + 12}" font-size="11" text-anchor="middle">${esc(fmt(pl.w))} × ${esc(fmt(pl.h))}</text>`;
+      }
+    });
+    svg += '</svg>';
+    let steps = '<ol>';
+    sh.placements.forEach(pl => {
+      steps += `<li><b>${esc(pl.piece.label)}</b> ${fmt(pl.w)} × ${fmt(pl.h)} at ${fmt(pl.x)} across, ${fmt(pl.y)} down` +
+        (pl.rotated ? ' (rotated)' : '') + '</li>';
+    });
+    steps += '</ol>';
+    return `<div class="layout"><h3>Sheet ${sh.number}: ${esc(sh.stock.name)} (${fmt(sh.stock.length)} × ${fmt(sh.stock.width)})</h3>${svg}` +
+      `<p class="hint">Positions are measured from the top-left corner along the long edge. Every cut runs edge to edge.</p>${steps}</div>`;
+  }
+
+  function hatchDef() {
+    return '<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+      '<rect width="8" height="8" fill="#f3f0ea"/><line x1="0" y1="0" x2="0" y2="8" stroke="#cfc8b8" stroke-width="2"/></pattern></defs>';
+  }
+
+  function collectOffcuts(res, sheet) {
+    const out = [];
+    res.boards.forEach(b => {
+      if (sheet) b.offcuts.slice(0, 3).forEach(o => out.push(`${fmt(o.w)} × ${fmt(o.h)} from sheet ${b.number}`));
+      else if (b.offcut) out.push(`${fmt(b.offcut)} from board ${b.number} (${esc(b.stock.name)})`);
+    });
+    return out;
+  }
+
+  renderAll();
+})();

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cut Wizard tests</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+  .pass { color: #16794a; } .fail { color: #b42318; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Cut Wizard optimizer tests</h1>
+<div id="out"></div>
+<script src="optimizer.js"></script>
+<script src="tests.js"></script>
+<script>
+  const res = runTests(window.CutOptimizer);
+  const failed = res.filter(r => !r.ok).length;
+  document.getElementById('out').innerHTML =
+    `<p><b>${res.length - failed}/${res.length} passed</b></p><ul>` +
+    res.map(r => `<li class="${r.ok ? 'pass' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.msg ? ' — ' + r.msg : ''}</li>`).join('') +
+    '</ul>';
+</script>
+</body>
+</html>

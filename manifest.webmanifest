@@ -1,0 +1,13 @@
+{
+  "name": "Cut Wizard",
+  "short_name": "Cut Wizard",
+  "description": "Cut list optimizer for lumber and drywall / plywood sheets.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#3b2a1a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

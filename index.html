@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cut Wizard</title>
+<meta name="theme-color" content="#3b2a1a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #fff; --ink: #222; --muted: #6b6b6b; --line: #ddd8cc;
+    --accent: #b5651d; --accent-ink: #fff; --piece: #e9c89b; --piece-line: #8a5a2b; --warn: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 18px 24px; background: #3b2a1a; color: #fff; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 0; opacity: .8; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs button { padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; font: inherit; }
+  .tabs button.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  section.panel h2 { margin: 0 0 10px; font-size: 17px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  table.edit { width: 100%; border-collapse: collapse; }
+  table.edit th { text-align: left; font-weight: 600; font-size: 13px; color: var(--muted); padding: 4px; }
+  table.edit td { padding: 3px 4px; }
+  table.edit input[type=text], table.edit input[type=number] { width: 100%; padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+  table.edit input.bad { border-color: var(--warn); background: #fff3f2; }
+  .row-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  button.small { padding: 4px 10px; border: 1px solid var(--line); background: #faf8f3; border-radius: 4px; cursor: pointer; font: inherit; font-size: 13px; }
+  button.del { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  button.primary { padding: 10px 22px; background: var(--accent); color: var(--accent-ink); border: none; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
+  select.preset { padding: 4px; font: inherit; font-size: 13px; }
+  .settings { display: flex; gap: 18px; flex-wrap: wrap; align-items: end; }
+  .settings label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); }
+  .settings input, .settings select { padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; font: inherit; width: 120px; color: var(--ink); }
+  .hint { font-size: 13px; color: var(--muted); }
+  .summary { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stat { background: #faf8f3; border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; min-width: 130px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .warn { color: var(--warn); font-weight: 600; }
+  .layout { border-top: 1px solid var(--line); padding: 12px 0; break-inside: avoid; }
+  .layout h3 { margin: 0 0 6px; font-size: 15px; }
+  .layout svg { display: block; max-width: 100%; height: auto; }
+  .layout ol { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
+  table.list { border-collapse: collapse; font-size: 14px; }
+  table.list td, table.list th { border-bottom: 1px solid var(--line); padding: 4px 12px 4px 0; text-align: left; }
+  /* ---- Phones / narrow screens ---- */
+  @media (max-width: 640px) {
+    header { padding: 12px 14px; }
+    header h1 { font-size: 20px; }
+    header p { font-size: 13px; }
+    main { padding: 12px 10px 40px; }
+    section.panel { padding: 12px; }
+    .tabs button { flex: 1; padding: 10px 6px; font-size: 14px; }
+    .settings { gap: 10px; }
+    .settings label { flex: 1 1 45%; }
+    .settings input, .settings select { width: 100%; }
+    /* 16px inputs stop iOS from zooming on focus */
+    input, select, button { font-size: 16px !important; }
+    /* Each table row becomes a card */
+    table.edit, table.edit tbody, table.edit tr, table.edit td { display: block; width: 100%; }
+    table.edit tr:first-child { display: none; }
+    table.edit tr { position: relative; border: 1px solid var(--line); border-radius: 6px; padding: 8px 36px 4px 8px; margin-bottom: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+    table.edit td { padding: 2px 0 6px; }
+    table.edit td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); }
+    table.edit td.del-cell { position: absolute; top: 4px; right: 4px; width: auto; padding: 0; }
+    table.edit td.del-cell::before { content: none; }
+    button.del { font-size: 20px; padding: 6px; }
+    .row-actions .primary { width: 100%; }
+    .stat { flex: 1 1 40%; min-width: 0; padding: 8px 10px; }
+    .stat b { font-size: 18px; }
+    table.list { font-size: 13px; }
+  }
+  @media print {
+    header, .tabs, .no-print, #input-area { display: none !important; }
+    body { background: #fff; }
+    section.panel { border: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cut Wizard</h1>
+  <p>Enter your stock and the cuts you need, and get layouts that use the least material.</p>
+</header>
+<main>
+  <div class="tabs">
+    <button data-tab="board" class="active">Lumber (boards)</button>
+    <button data-tab="sheet">Sheets (drywall / plywood)</button>
+  </div>
+
+  <div id="input-area">
+    <section class="panel">
+      <h2>Settings</h2>
+      <div class="settings">
+        <label>Units
+          <select id="set-units">
+            <option value="imperial">Feet / inches</option>
+            <option value="metric">Millimetres</option>
+          </select>
+        </label>
+        <label>Blade kerf <input id="set-kerf" type="text"></label>
+        <label>Edge trim (each end/edge) <input id="set-trim" type="text"></label>
+        <label>Keep offcuts at least <input id="set-minoff" type="text"></label>
+      </div>
+      <p class="hint" id="unit-hint"></p>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <h2>Stock you can use</h2>
+        <table class="edit" id="stock-table"></table>
+        <div class="row-actions">
+          <button class="small" id="add-stock">+ Add stock</button>
+          <select class="preset" id="stock-preset"></select>
+        </div>
+        <p class="hint">Leave Qty blank for "buy as many as needed". Add prices to optimize by cost.</p>
+      </section>
+      <section class="panel">
+        <h2>Cuts you need</h2>
+        <table class="edit" id="cut-table"></table>
+        <div class="row-actions">
+          <button class="small" id="add-cut">+ Add cut</button>
+          <button class="small" id="clear-cuts">Clear cuts</button>
+        </div>
+        <p class="hint" id="rotate-hint"></p>
+      </section>
+    </div>
+
+    <div class="row-actions no-print" style="margin-bottom:16px">
+      <button class="primary" id="optimize">Optimize layout</button>
+      <button class="small" id="print">Print results</button>
+      <button class="small" id="load-sample">Load sample project</button>
+    </div>
+  </div>
+
+  <section class="panel" id="results" hidden></section>
+</main>
+<script src="optimizer.js"></script>
+<script src="app.js"></script>
+<script>
+  // Service workers only run over http(s), not when opened as a local file.
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js');
+  }
+</script>
+</body>
+</html>

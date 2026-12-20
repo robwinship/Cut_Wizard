@@ -1,0 +1,393 @@
+/* Cut Wizard optimizer: pure functions, no DOM.
+ * All lengths are plain numbers in one base unit (inches for imperial, mm for metric).
+ */
+(function (root) {
+  'use strict';
+
+  const EPS = 1e-6;
+
+  // ---------- Parsing & formatting ----------
+
+  // Accepts: 87.5 | 87 1/2 | 7' 3-1/2" | 7'3.5 | 8' | 3/4 | 96in | 8ft
+  function parseLength(input, units) {
+    if (input === null || input === undefined) return NaN;
+    let s = String(input).trim().toLowerCase();
+    if (!s) return NaN;
+    if (units === 'metric') {
+      s = s.replace(/mm$/, '').trim();
+      const v = Number(s);
+      return isFinite(v) ? v : NaN;
+    }
+    s = s.replace(/feet|foot|ft/g, "'").replace(/inches|inch|in/g, '"').replace(/[’′]/g, "'").replace(/[”″]/g, '"');
+    let feet = 0;
+    const fIdx = s.indexOf("'");
+    if (fIdx >= 0) {
+      feet = parseNumberWithFraction(s.slice(0, fIdx));
+      if (isNaN(feet)) return NaN;
+      s = s.slice(fIdx + 1);
+    }
+    s = s.replace(/"/g, '').trim();
+    let inches = 0;
+    if (s) {
+      inches = parseNumberWithFraction(s);
+      if (isNaN(inches)) return NaN;
+    }
+    return feet * 12 + inches;
+  }
+
+  // "3", "3.5", "3 1/2", "3-1/2", "1/2"
+  function parseNumberWithFraction(str) {
+    const s = str.trim().replace(/^-/, '');
+    if (!s) return 0;
+    let m = s.match(/^(\d+(?:\.\d+)?)$/);
+    if (m) return Number(m[1]);
+    m = s.match(/^(\d+)[\s-]+(\d+)\/(\d+)$/);
+    if (m) return Number(m[1]) + Number(m[2]) / Number(m[3]);
+    m = s.match(/^(\d+)\/(\d+)$/);
+    if (m) return Number(m[1]) / Number(m[2]);
+    return NaN;
+  }
+
+  function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+
+  // Imperial: 87.5 -> 7' 3-1/2"  (rounded to 1/16)
+  function formatLength(v, units) {
+    if (!isFinite(v)) return '—';
+    if (units === 'metric') return (Math.round(v * 10) / 10) + ' mm';
+    let sixteenths = Math.round(v * 16);
+    const neg = sixteenths < 0;
+    sixteenths = Math.abs(sixteenths);
+    let whole = Math.floor(sixteenths / 16);
+    let frac = sixteenths % 16;
+    const feet = Math.floor(whole / 12);
+    const inch = whole % 12;
+    let fracStr = '';
+    if (frac) { const g = gcd(frac, 16); fracStr = (frac / g) + '/' + (16 / g); }
+    let inchStr;
+    if (inch && fracStr) inchStr = inch + '-' + fracStr + '"';
+    else if (fracStr) inchStr = fracStr + '"';
+    else inchStr = inch + '"';
+    let out;
+    if (feet && !inch && !frac) out = feet + "'";
+    else if (feet) out = feet + "' " + inchStr;
+    else out = inchStr;
+    return (neg ? '-' : '') + out;
+  }
+
+  // ---------- Helpers ----------
+
+  function expandPieces(cuts) {
+    const out = [];
+    cuts.forEach((c, ci) => {
+      for (let i = 0; i < c.qty; i++) {
+        out.push(Object.assign({}, c, { id: ci + ':' + i, cutIndex: ci, copy: i + 1 }));
+      }
+    });
+    return out;
+  }
+
+  function hasAllPrices(stocks) {
+    return stocks.length > 0 && stocks.every(s => s.price > 0);
+  }
+
+  // ---------- 1D (boards) ----------
+  // stocks: [{name, length, qty (Infinity ok), price}]
+  // cuts:   [{label, length, qty}]
+  // opts:   {kerf, trim, minOffcut}
+  function optimize1D(stocks, cuts, opts) {
+    const kerf = opts.kerf || 0, trim = opts.trim || 0;
+    const pieces = expandPieces(cuts).sort((a, b) => b.length - a.length);
+    const usable = s => s.length - 2 * trim;
+
+    const strategies = [];
+    // Open new boards from a single stock type (one per type), plus smallest-fit / largest-first mixes.
+    stocks.forEach((_, i) => strategies.push({ pick: 'only', index: i }));
+    strategies.push({ pick: 'smallest' });
+    strategies.push({ pick: 'largest' });
+
+    let best = null;
+    for (const strat of strategies) {
+      for (const fit of ['first', 'best']) {
+        const res = run1D(pieces, stocks, kerf, trim, usable, strat, fit);
+        downsize1D(res, stocks, kerf, trim, usable);
+        finalize1D(res, stocks, opts);
+        if (!best || better(res, best)) best = res;
+      }
+    }
+    return best;
+  }
+
+  function run1D(pieces, stocks, kerf, trim, usable, strat, fit) {
+    const remainingQty = stocks.map(s => s.qty);
+    const boards = [];
+    const unplaced = [];
+    for (const p of pieces) {
+      // Fit into an open board
+      let target = null, targetLeft = Infinity;
+      for (const b of boards) {
+        const left = usable(stocks[b.stockIndex]) - b.used - p.length;
+        if (left >= -EPS) {
+          if (fit === 'first') { target = b; break; }
+          if (left < targetLeft) { target = b; targetLeft = left; }
+        }
+      }
+      if (!target) {
+        const si = chooseStock1D(stocks, remainingQty, p.length, usable, strat);
+        if (si < 0) { unplaced.push(p); continue; }
+        remainingQty[si]--;
+        target = { stockIndex: si, used: 0, pieces: [] };
+        boards.push(target);
+      }
+      target.pieces.push({ piece: p, offset: trim + target.used });
+      target.used += p.length + kerf;
+    }
+    return { kind: 'board', boards, unplaced };
+  }
+
+  function chooseStock1D(stocks, remainingQty, len, usable, strat) {
+    const ok = i => remainingQty[i] > 0 && usable(stocks[i]) + EPS >= len;
+    if (strat.pick === 'only') {
+      if (ok(strat.index)) return strat.index;
+      // fall back to smallest that fits if the chosen type can't take it
+    }
+    let bestI = -1;
+    for (let i = 0; i < stocks.length; i++) {
+      if (!ok(i)) continue;
+      if (bestI < 0) { bestI = i; continue; }
+      const a = stocks[i].length, b = stocks[bestI].length;
+      if (strat.pick === 'largest' ? a > b : a < b) bestI = i;
+    }
+    return bestI;
+  }
+
+  // After packing, swap each board to the cheapest (or shortest) stock that still holds its pieces.
+  function downsize1D(res, stocks, kerf, trim, usable) {
+    const counts = stocks.map(s => s.qty);
+    res.boards.forEach(b => counts[b.stockIndex]--);
+    const priced = hasAllPrices(stocks);
+    // Biggest boards first so they get first pick
+    const order = res.boards.slice().sort((a, b) => b.used - a.used);
+    for (const b of order) {
+      const need = b.used - kerf; // last kerf not needed
+      let bestI = b.stockIndex;
+      for (let i = 0; i < stocks.length; i++) {
+        if (i === b.stockIndex || counts[i] <= 0) continue;
+        if (usable(stocks[i]) + EPS < need) continue;
+        const cur = stocks[bestI];
+        const cand = stocks[i];
+        const cheaper = priced ? cand.price < cur.price - EPS : cand.length < cur.length - EPS;
+        if (cheaper) bestI = i;
+      }
+      if (bestI !== b.stockIndex) {
+        counts[b.stockIndex]++;
+        counts[bestI]--;
+        b.stockIndex = bestI;
+      }
+    }
+  }
+
+  function finalize1D(res, stocks, opts) {
+    const kerf = opts.kerf || 0, trim = opts.trim || 0;
+    const minOff = opts.minOffcut || 0;
+    let totalStock = 0, totalUsed = 0, cost = 0;
+    res.boards.forEach((b, i) => {
+      const s = stocks[b.stockIndex];
+      b.stock = s;
+      b.number = i + 1;
+      const partsLen = b.pieces.reduce((t, x) => t + x.piece.length, 0);
+      const consumed = trim + b.used; // includes kerf after each piece
+      // Material left after the last cut's kerf, before the end trim
+      b.remainder = Math.max(0, s.length - trim - consumed);
+      b.offcut = b.remainder >= minOff && b.remainder > EPS ? b.remainder : 0;
+      totalStock += s.length;
+      totalUsed += partsLen;
+      cost += s.price || 0;
+    });
+    res.totalStock = totalStock;
+    res.totalUsed = totalUsed;
+    res.wastePct = totalStock ? (1 - totalUsed / totalStock) * 100 : 0;
+    res.cost = cost;
+    res.priced = hasAllPrices(stocks);
+    res.count = res.boards.length;
+    res.largestOffcut = res.boards.reduce((m, b) => Math.max(m, b.offcut), 0);
+    res.purchase = summarizePurchase(res.boards, stocks);
+  }
+
+  // ---------- 2D (sheets, guillotine) ----------
+  // stocks: [{name, length, width, qty, price}]  (length = long side as entered, width = other side)
+  // cuts:   [{label, length, width, qty, rotate}]
+  function optimize2D(stocks, cuts, opts) {
+    const kerf = opts.kerf || 0, trim = opts.trim || 0;
+    const base = expandPieces(cuts);
+    const sorts = {
+      area: (a, b) => b.length * b.width - a.length * a.width,
+      longest: (a, b) => Math.max(b.length, b.width) - Math.max(a.length, a.width),
+      perimeter: (a, b) => (b.length + b.width) - (a.length + a.width),
+      width: (a, b) => Math.min(b.length, b.width) - Math.min(a.length, a.width),
+    };
+    const splits = ['shorterLeftover', 'longerLeftover', 'horizontal', 'vertical'];
+    const strategies = [];
+    stocks.forEach((_, i) => strategies.push({ pick: 'only', index: i }));
+    strategies.push({ pick: 'smallest' });
+    strategies.push({ pick: 'largest' });
+
+    let best = null;
+    for (const sk of Object.keys(sorts)) {
+      const pieces = base.slice().sort(sorts[sk]);
+      for (const split of splits) {
+        for (const strat of strategies) {
+          const res = run2D(pieces, stocks, kerf, trim, split, strat);
+          finalize2D(res, stocks, opts);
+          if (!best || better(res, best)) best = res;
+        }
+      }
+    }
+    return best;
+  }
+
+  function run2D(pieces, stocks, kerf, trim, split, strat) {
+    const remainingQty = stocks.map(s => s.qty);
+    const sheets = [];
+    const unplaced = [];
+    for (const p of pieces) {
+      let placed = false;
+      let bestFit = null;
+      for (const sh of sheets) {
+        const f = findFit(sh.free, p);
+        if (f && (!bestFit || f.score < bestFit.score)) bestFit = Object.assign(f, { sheet: sh });
+      }
+      if (bestFit) {
+        place(bestFit.sheet, bestFit, p, kerf, split);
+        placed = true;
+      } else {
+        const si = chooseStock2D(stocks, remainingQty, p, trim, strat);
+        if (si >= 0) {
+          remainingQty[si]--;
+          const s = stocks[si];
+          const sh = {
+            stockIndex: si, placements: [],
+            free: [{ x: trim, y: trim, w: s.length - 2 * trim, h: s.width - 2 * trim }],
+          };
+          sheets.push(sh);
+          const f = findFit(sh.free, p);
+          if (f) { place(sh, f, p, kerf, split); placed = true; }
+        }
+      }
+      if (!placed) unplaced.push(p);
+    }
+    return { kind: 'sheet', boards: sheets, unplaced };
+  }
+
+  function orientations(p) {
+    const o = [{ w: p.length, h: p.width, rotated: false }];
+    if (p.rotate && Math.abs(p.length - p.width) > EPS) o.push({ w: p.width, h: p.length, rotated: true });
+    return o;
+  }
+
+  // Best-area-fit, tie-break on short side leftover
+  function findFit(free, p) {
+    let best = null;
+    for (let i = 0; i < free.length; i++) {
+      const r = free[i];
+      for (const o of orientations(p)) {
+        if (o.w <= r.w + EPS && o.h <= r.h + EPS) {
+          const areaLeft = r.w * r.h - o.w * o.h;
+          const shortLeft = Math.min(r.w - o.w, r.h - o.h);
+          const score = areaLeft * 1e3 + shortLeft;
+          if (!best || score < best.score) best = { rectIndex: i, o, score };
+        }
+      }
+    }
+    return best;
+  }
+
+  function place(sheet, fit, p, kerf, split) {
+    const r = sheet.free[fit.rectIndex];
+    const { w, h, rotated } = fit.o;
+    sheet.placements.push({ piece: p, x: r.x, y: r.y, w, h, rotated });
+    const ow = Math.min(w + kerf, r.w); // occupied incl. kerf, clipped at rect edge
+    const oh = Math.min(h + kerf, r.h);
+    const leftW = r.w - ow, leftH = r.h - oh;
+    let horizontal; // true = full-width cut below the piece first
+    switch (split) {
+      case 'horizontal': horizontal = true; break;
+      case 'vertical': horizontal = false; break;
+      case 'longerLeftover': horizontal = leftW <= leftH; break;
+      default: horizontal = leftW > leftH; // shorterLeftover
+    }
+    const add = [];
+    if (horizontal) {
+      add.push({ x: r.x + ow, y: r.y, w: leftW, h: oh });          // right of piece, piece height
+      add.push({ x: r.x, y: r.y + oh, w: r.w, h: leftH });          // full width below
+    } else {
+      add.push({ x: r.x + ow, y: r.y, w: leftW, h: r.h });          // full height right
+      add.push({ x: r.x, y: r.y + oh, w: ow, h: leftH });           // below piece, piece width
+    }
+    sheet.free.splice(fit.rectIndex, 1);
+    add.forEach(f => { if (f.w > EPS && f.h > EPS) sheet.free.push(f); });
+  }
+
+  function chooseStock2D(stocks, remainingQty, p, trim, strat) {
+    const fits = i => {
+      const s = stocks[i];
+      const W = s.length - 2 * trim, H = s.width - 2 * trim;
+      return remainingQty[i] > 0 && orientations(p).some(o => o.w <= W + EPS && o.h <= H + EPS);
+    };
+    if (strat.pick === 'only' && fits(strat.index)) return strat.index;
+    let bestI = -1;
+    for (let i = 0; i < stocks.length; i++) {
+      if (!fits(i)) continue;
+      if (bestI < 0) { bestI = i; continue; }
+      const a = stocks[i].length * stocks[i].width, b = stocks[bestI].length * stocks[bestI].width;
+      if (strat.pick === 'largest' ? a > b : a < b) bestI = i;
+    }
+    return bestI;
+  }
+
+  function finalize2D(res, stocks, opts) {
+    const minOff = opts.minOffcut || 0;
+    let totalStock = 0, totalUsed = 0, cost = 0, largest = 0;
+    res.boards.forEach((sh, i) => {
+      const s = stocks[sh.stockIndex];
+      sh.stock = s;
+      sh.number = i + 1;
+      totalStock += s.length * s.width;
+      totalUsed += sh.placements.reduce((t, pl) => t + pl.w * pl.h, 0);
+      cost += s.price || 0;
+      sh.offcuts = sh.free
+        .filter(f => Math.min(f.w, f.h) >= minOff && f.w > EPS && f.h > EPS)
+        .sort((a, b) => b.w * b.h - a.w * a.h);
+      sh.free.forEach(f => { largest = Math.max(largest, f.w * f.h); });
+    });
+    res.totalStock = totalStock;
+    res.totalUsed = totalUsed;
+    res.wastePct = totalStock ? (1 - totalUsed / totalStock) * 100 : 0;
+    res.cost = cost;
+    res.priced = hasAllPrices(stocks);
+    res.count = res.boards.length;
+    res.largestOffcut = largest;
+    res.purchase = summarizePurchase(res.boards, stocks);
+  }
+
+  // ---------- Shared ----------
+
+  function summarizePurchase(boards, stocks) {
+    const counts = stocks.map(() => 0);
+    boards.forEach(b => counts[b.stockIndex]++);
+    return stocks.map((s, i) => ({ stock: s, count: counts[i], cost: counts[i] * (s.price || 0) }))
+      .filter(x => x.count > 0);
+  }
+
+  // Lower is better: unplaced pieces, then cost (if priced) or stock used, then count, then bigger offcut.
+  function better(a, b) {
+    if (a.unplaced.length !== b.unplaced.length) return a.unplaced.length < b.unplaced.length;
+    if (a.priced && b.priced && Math.abs(a.cost - b.cost) > EPS) return a.cost < b.cost;
+    if (Math.abs(a.totalStock - b.totalStock) > EPS) return a.totalStock < b.totalStock;
+    if (a.count !== b.count) return a.count < b.count;
+    return a.largestOffcut > b.largestOffcut + EPS;
+  }
+
+  const api = { parseLength, formatLength, optimize1D, optimize2D };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.CutOptimizer = api;
+})(typeof window !== 'undefined' ? window : this);

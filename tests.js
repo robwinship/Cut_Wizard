@@ -1,0 +1,124 @@
+/* Optimizer tests. Runs in the browser (test.html) or Node: `node tests.js` */
+(function (root) {
+  function runTests(O) {
+    const results = [];
+    const t = (name, fn) => {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, msg: e.message }); }
+    };
+    const eq = (a, b, m) => { if (Math.abs(a - b) > 1e-6) throw new Error(`${m || ''} expected ${b}, got ${a}`); };
+    const ok = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
+    const P = s => O.parseLength(s, 'imperial');
+
+    t('parse plain inches', () => eq(P('87.5'), 87.5));
+    t('parse feet + fraction inches', () => eq(P('7\' 3-1/2"'), 87.5));
+    t('parse feet only', () => eq(P("8'"), 96));
+    t('parse mixed number', () => eq(P('22 1/2'), 22.5));
+    t('parse fraction', () => eq(P('3/4'), 0.75));
+    t('parse ft word', () => eq(P('8ft'), 96));
+    t('parse garbage is NaN', () => ok(isNaN(P('abc'))));
+    t('format', () => ok(O.formatLength(87.5, 'imperial') === '7\' 3-1/2"', O.formatLength(87.5, 'imperial')));
+    t('format whole feet', () => ok(O.formatLength(96, 'imperial') === "8'"));
+
+    t('1D: 3x60 + 3x36 on 96" (no kerf) = 3 boards', () => {
+      const r = O.optimize1D([{ name: '8ft', length: 96, qty: Infinity, price: 0 }],
+        [{ label: 'A', length: 60, qty: 3 }, { label: 'B', length: 36, qty: 3 }], { kerf: 0 });
+      eq(r.count, 3, 'boards'); eq(r.unplaced.length, 0, 'unplaced');
+    });
+
+    t('1D: kerf prevents 60+36 in 96"', () => {
+      const r = O.optimize1D([{ name: '8ft', length: 96, qty: Infinity, price: 0 }],
+        [{ label: 'A', length: 60, qty: 1 }, { label: 'B', length: 36, qty: 1 }], { kerf: 0.125 });
+      eq(r.count, 2, 'boards');
+    });
+
+    t('1D: 48+47.875 fits 96" with 1/8 kerf', () => {
+      const r = O.optimize1D([{ name: '8ft', length: 96, qty: Infinity, price: 0 }],
+        [{ label: 'A', length: 48, qty: 1 }, { label: 'B', length: 47.875, qty: 1 }], { kerf: 0.125 });
+      eq(r.count, 1, 'boards');
+    });
+
+    t('1D: picks cheaper stock mix', () => {
+      // 2 x 70" cuts: one 12ft ($9) is cheaper than two 8ft ($6 each)
+      const r = O.optimize1D([
+        { name: '8ft', length: 96, qty: Infinity, price: 6 },
+        { name: '12ft', length: 144, qty: Infinity, price: 9 },
+      ], [{ label: 'A', length: 70, qty: 2 }], { kerf: 0 });
+      eq(r.cost, 9, 'cost');
+    });
+
+    t('1D: respects limited qty and reports unplaced', () => {
+      const r = O.optimize1D([{ name: '8ft', length: 96, qty: 1, price: 0 }],
+        [{ label: 'A', length: 90, qty: 2 }], { kerf: 0 });
+      eq(r.count, 1); eq(r.unplaced.length, 1);
+    });
+
+    t('1D: no board overfilled', () => {
+      const cuts = [{ label: 'a', length: 33, qty: 7 }, { label: 'b', length: 17.5, qty: 9 }, { label: 'c', length: 61, qty: 3 }];
+      const r = O.optimize1D([{ name: '8', length: 96, qty: Infinity }, { name: '10', length: 120, qty: Infinity }], cuts, { kerf: 0.125, trim: 0.5 });
+      eq(r.unplaced.length, 0);
+      r.boards.forEach(b => {
+        let end = 0;
+        b.pieces.forEach(p => { ok(p.offset >= end - 1e-9, 'overlap'); end = p.offset + p.piece.length + 0.125; });
+        ok(end - 0.125 <= b.stock.length - 0.5 + 1e-9, 'overfilled board ' + b.number);
+      });
+    });
+
+    function checkSheets(r, kerf, trim) {
+      r.boards.forEach(sh => {
+        const ps = sh.placements;
+        ps.forEach(p => {
+          ok(p.x >= trim - 1e-9 && p.y >= trim - 1e-9, 'inside trim');
+          ok(p.x + p.w <= sh.stock.length - trim + 1e-9, 'past right edge');
+          ok(p.y + p.h <= sh.stock.width - trim + 1e-9, 'past bottom edge');
+        });
+        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+          const a = ps[i], b = ps[j];
+          const sep = a.x + a.w + kerf <= b.x + 1e-9 || b.x + b.w + kerf <= a.x + 1e-9 ||
+            a.y + a.h + kerf <= b.y + 1e-9 || b.y + b.h + kerf <= a.y + 1e-9;
+          ok(sep, `pieces overlap on sheet ${sh.number}`);
+        }
+      });
+    }
+
+    t('2D: four 24x48 on a 4x8 sheet = 1 sheet', () => {
+      const r = O.optimize2D([{ name: '4x8', length: 96, width: 48, qty: Infinity }],
+        [{ label: 'p', length: 48, width: 24, qty: 4, rotate: true }], { kerf: 0 });
+      eq(r.count, 1); eq(r.unplaced.length, 0); checkSheets(r, 0, 0);
+    });
+
+    t('2D: rotation needed and honored', () => {
+      // 48 x 90 piece only fits if rotated
+      const r1 = O.optimize2D([{ name: '4x8', length: 96, width: 48, qty: Infinity }],
+        [{ label: 'p', length: 48, width: 90, qty: 1, rotate: true }], { kerf: 0 });
+      eq(r1.unplaced.length, 0, 'rotate allowed');
+      const r2 = O.optimize2D([{ name: '4x8', length: 96, width: 48, qty: Infinity }],
+        [{ label: 'p', length: 48, width: 90, qty: 1, rotate: false }], { kerf: 0 });
+      eq(r2.unplaced.length, 1, 'rotate not allowed');
+    });
+
+    t('2D: mixed pieces, kerf, trim: no overlaps', () => {
+      const cuts = [
+        { label: 'a', length: 30, width: 20, qty: 6, rotate: true },
+        { label: 'b', length: 15.5, width: 11.25, qty: 10, rotate: false },
+        { label: 'c', length: 60, width: 23.75, qty: 3, rotate: true },
+      ];
+      const r = O.optimize2D([{ name: '4x8', length: 96, width: 48, qty: Infinity }], cuts, { kerf: 0.125, trim: 0.25 });
+      eq(r.unplaced.length, 0); checkSheets(r, 0.125, 0.25);
+      ok(r.count <= 3, 'expected ≤3 sheets, got ' + r.count);
+    });
+
+    return results;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    const O = require('./optimizer.js');
+    const res = runTests(O);
+    res.forEach(r => console.log((r.ok ? 'PASS ' : 'FAIL ') + r.name + (r.msg ? ' -- ' + r.msg : '')));
+    const failed = res.filter(r => !r.ok).length;
+    console.log(`${res.length - failed}/${res.length} passed`);
+    process.exitCode = failed ? 1 : 0;
+  } else {
+    root.runTests = runTests;
+  }
+})(typeof window !== 'undefined' ? window : this);
