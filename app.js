@@ -15,14 +15,28 @@
       { name: 'Drywall 4x8', length: 96, width: 48 }, { name: 'Drywall 4x12', length: 144, width: 48 },
       { name: 'Plywood 4x8', length: 96, width: 48 },
     ],
+    trim: [
+      { name: 'Baseboard 8\'', length: 96 }, { name: 'Baseboard 12\'', length: 144 },
+      { name: 'Baseboard 16\'', length: 192 }, { name: 'Casing 7\'', length: 84 },
+      { name: 'Casing 14\'', length: 168 }, { name: 'Crown 16\'', length: 192 },
+    ],
   };
+  const TRIM_TYPES = { wall: 'Wall run', door: 'Door (casing)', window: 'Window (casing)' };
 
   const DEFAULTS = {
     units: 'imperial',
     tab: 'board',
     board: { kerf: '1/8', trim: '0', minOff: '12', stocks: [], cuts: [] },
     sheet: { kerf: '0', trim: '0', minOff: '6', stocks: [], cuts: [] },
+    trim: { kerf: '1/8', trim: '0', minOff: '12', allow: '1', casing: '2 1/4', stocks: [], cuts: [] },
   };
+
+  function newTrim() {
+    const t = JSON.parse(JSON.stringify(DEFAULTS.trim));
+    t.stocks.push({ name: 'Baseboard 16\'', length: "16'", qty: '', price: '' });
+    t.cuts.push({ type: 'wall', label: 'Wall 1', length: '', height: '', qty: '1' });
+    return t;
+  }
 
   let state = load();
   const $ = id => document.getElementById(id);
@@ -30,19 +44,21 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (s && s.board && s.sheet) return s;
+      if (s && s.board && s.sheet) { if (!s.trim) s.trim = newTrim(); return s; }
     } catch (e) { /* ignore */ }
     const s = JSON.parse(JSON.stringify(DEFAULTS));
     s.board.stocks.push({ name: '2x4 x 8\'', length: "8'", qty: '', price: '' });
     s.board.cuts.push({ label: 'Stud', length: '', qty: '1' });
     s.sheet.stocks.push({ name: 'Drywall 4x8', length: "8'", width: "4'", qty: '', price: '' });
     s.sheet.cuts.push({ label: 'Panel', length: '', width: '', qty: '1', rotate: true });
+    s.trim = newTrim();
     return s;
   }
   function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
   const cur = () => state[state.tab];
   const isSheet = () => state.tab === 'sheet';
+  const isTrim = () => state.tab === 'trim';
   const fmt = v => O.formatLength(v, state.units);
   const parse = v => O.parseLength(v, state.units);
   const fromInches = inch => state.units === 'metric' ? String(Math.round(inch * 25.4)) : O.formatLength(inch, 'imperial');
@@ -59,12 +75,16 @@
     $('set-kerf').value = cur().kerf;
     $('set-trim').value = cur().trim;
     $('set-minoff').value = cur().minOff;
+    document.body.classList.toggle('tab-trim', isTrim());
+    if (isTrim()) { $('set-allow').value = cur().allow; $('set-casing').value = cur().casing; }
     $('unit-hint').textContent = state.units === 'metric'
       ? 'Enter all sizes in millimetres, e.g. 2440.'
       : 'Enter sizes like 96, 87 1/2, 7\' 3-1/2", or 8\'. A bare number means inches.';
     $('rotate-hint').textContent = isSheet()
       ? 'Untick "Rotate" for pieces whose grain direction matters (e.g. plywood).'
-      : '';
+      : isTrim()
+        ? 'Wall run: enter the wall length; runs longer than your longest stock are spliced. Door: enter opening width and height (casing for one side; set Qty 2 for both sides). Window: width and height, casing on all 4 sides.'
+        : '';
     renderStockTable();
     renderCutTable();
     renderPresets();
@@ -86,6 +106,7 @@
   }
 
   function renderCutTable() {
+    if (isTrim()) return renderTrimTable();
     const sheet = isSheet();
     let h = '<tr><th>Label</th><th>Length</th>' + (sheet ? '<th>Width</th>' : '') + '<th>Qty</th>' +
       (sheet ? '<th>Rotate</th>' : '') + '<th></th></tr>';
@@ -101,9 +122,24 @@
     $('cut-table').innerHTML = h;
   }
 
+  function renderTrimTable() {
+    let h = '<tr><th>Type</th><th>Label</th><th>Length / width</th><th>Height</th><th>Qty</th><th></th></tr>';
+    cur().cuts.forEach((c, i) => {
+      const opts = Object.keys(TRIM_TYPES).map(k => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${TRIM_TYPES[k]}</option>`).join('');
+      h += '<tr>' +
+        `<td data-label="Type"><select data-list="cuts" data-i="${i}" data-f="type">${opts}</select></td>` +
+        cell('cuts', i, 'label', c.label) +
+        cell('cuts', i, 'length', c.length, true) +
+        (c.type === 'wall' ? '<td data-label=""></td>' : cell('cuts', i, 'height', c.height, true)) +
+        cell('cuts', i, 'qty', c.qty) +
+        `<td class="del-cell"><button class="del" data-del="cuts" data-i="${i}" title="Remove">✕</button></td></tr>`;
+    });
+    $('cut-table').innerHTML = h;
+  }
+
   function cell(list, i, f, v, isLen, placeholder) {
     const bad = isLen && v !== '' && v != null && !(parse(v) > 0) ? ' bad' : '';
-    const labels = { name: "Name", label: "Label", length: "Length", width: "Width", qty: "Qty", price: "Price" };
+    const labels = { name: "Name", label: "Label", length: isTrim() && list === "cuts" ? "Length / width" : "Length", width: "Width", height: "Height", qty: "Qty", price: "Price" };
     const mode = (f === "qty" || f === "price") ? " inputmode=\"decimal\"" : "";
     return `<td data-label="${labels[f]}"><input type="text"${mode} class="${bad.trim()}" data-list="${list}" data-i="${i}" data-f="${f}" value="${esc(v)}" placeholder="${placeholder || ''}"></td>`;
   }
@@ -125,7 +161,8 @@
     if (!t.dataset.list) return;
     const row = cur()[t.dataset.list][Number(t.dataset.i)];
     row[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value;
-    if (t.dataset.f === 'length' || t.dataset.f === 'width') {
+    if (t.dataset.f === 'type') { save(); renderAll(); return; }
+    if (t.dataset.f === 'length' || t.dataset.f === 'width' || t.dataset.f === 'height') {
       t.classList.toggle('bad', t.value !== '' && !(parse(t.value) > 0));
     }
     save();
@@ -143,6 +180,8 @@
   $('set-kerf').addEventListener('input', e => { cur().kerf = e.target.value; save(); });
   $('set-trim').addEventListener('input', e => { cur().trim = e.target.value; save(); });
   $('set-minoff').addEventListener('input', e => { cur().minOff = e.target.value; save(); });
+  $('set-allow').addEventListener('input', e => { cur().allow = e.target.value; save(); });
+  $('set-casing').addEventListener('input', e => { cur().casing = e.target.value; save(); });
 
   $('add-stock').addEventListener('click', () => {
     cur().stocks.push(isSheet() ? { name: '', length: '', width: '', qty: '', price: '' } : { name: '', length: '', qty: '', price: '' });
@@ -157,7 +196,9 @@
     save(); renderAll();
   });
   $('add-cut').addEventListener('click', () => {
-    cur().cuts.push(isSheet() ? { label: '', length: '', width: '', qty: '1', rotate: true } : { label: '', length: '', qty: '1' });
+    cur().cuts.push(isSheet() ? { label: '', length: '', width: '', qty: '1', rotate: true }
+      : isTrim() ? { type: 'wall', label: 'Wall ' + (cur().cuts.length + 1), length: '', height: '', qty: '1' }
+      : { label: '', length: '', qty: '1' });
     save(); renderAll();
   });
   $('clear-cuts').addEventListener('click', () => {
@@ -169,9 +210,26 @@
   $('load-sample').addEventListener('click', loadSample);
 
   function loadSample() {
-    if (!confirm('Replace the current ' + (isSheet() ? 'sheet' : 'lumber') + ' list with a sample project?')) return;
+    if (!confirm('Replace the current ' + (isSheet() ? 'sheet' : isTrim() ? 'trim' : 'lumber') + ' list with a sample project?')) return;
     state.units = 'imperial';
-    if (isSheet()) {
+    if (isTrim()) {
+      Object.assign(state.trim, {
+        kerf: '1/8', trim: '0', minOff: '12', allow: '1', casing: '2 1/4',
+        stocks: [
+          { name: 'Baseboard 12\'', length: "12'", qty: '', price: '14' },
+          { name: 'Baseboard 16\'', length: "16'", qty: '', price: '18' },
+        ],
+        cuts: [
+          { type: 'wall', label: 'North wall', length: "17' 4", height: '', qty: '1' },
+          { type: 'wall', label: 'South wall', length: "17' 4", height: '', qty: '1' },
+          { type: 'wall', label: 'East wall', length: "12' 2", height: '', qty: '1' },
+          { type: 'wall', label: 'West (left of door)', length: "5' 1", height: '', qty: '1' },
+          { type: 'wall', label: 'West (right of door)', length: "3' 9", height: '', qty: '1' },
+          { type: 'door', label: 'Entry door', length: '36', height: '80', qty: '1' },
+          { type: 'window', label: 'Window', length: '48', height: '36', qty: '2' },
+        ],
+      });
+    } else if (isSheet()) {
       Object.assign(state.sheet, {
         kerf: '0', trim: '0', minOff: '6',
         stocks: [
@@ -229,6 +287,30 @@
       stocks.push(sheet ? { name, length: Math.max(L, W), width: Math.min(L, W), qty, price } : { name, length: L, qty, price });
     });
     const cuts = [];
+    let splices = 0;
+    if (isTrim()) {
+      const allowance = num(cur().allow || '0', 'Extra per piece');
+      const casingWidth = num(cur().casing || '0', 'Casing width');
+      const rows = [];
+      cur().cuts.forEach((c, i) => {
+        if (!c.length && !c.label) return;
+        const label = c.label || `Item ${i + 1}`;
+        const L = parse(c.length), H = c.type === 'wall' ? 0 : parse(c.height);
+        if (!(L > 0) || (c.type !== 'wall' && !(H > 0))) { errors.push(`"${label}": enter a valid ${c.type === 'wall' ? 'length' : 'width and height'}`); return; }
+        const qty = Math.floor(Number(c.qty || 1));
+        if (!(qty > 0)) { errors.push(`"${label}": qty must be at least 1`); return; }
+        rows.push({ type: c.type || 'wall', label, length: L, height: H, qty });
+      });
+      const maxPiece = stocks.reduce((m, s) => Math.max(m, s.length - 2 * opts.trim), 0);
+      if (maxPiece > allowance) {
+        const t = O.expandTrim(rows, { allowance, casingWidth, maxPiece });
+        cuts.push(...t.cuts);
+        splices = t.splices;
+      }
+      if (!stocks.length) errors.push('Add at least one stock size.');
+      if (!rows.length) errors.push('Add at least one wall, door or window.');
+      return { stocks, cuts, opts, errors, splices };
+    }
     cur().cuts.forEach((c, i) => {
       if (!c.length && !c.label) return;
       const L = parse(c.length), W = sheet ? parse(c.width) : 0;
@@ -244,7 +326,7 @@
   }
 
   function runOptimize() {
-    const { stocks, cuts, opts, errors } = collect();
+    const { stocks, cuts, opts, errors, splices } = collect();
     const out = $('results');
     out.hidden = false;
     if (errors.length) {
@@ -252,17 +334,26 @@
       return;
     }
     const res = isSheet() ? O.optimize2D(stocks, cuts, opts) : O.optimize1D(stocks, cuts, opts);
-    out.innerHTML = renderResults(res, cuts, opts);
+    out.innerHTML = renderResults(res, cuts, opts, splices);
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   const money = v => '$' + v.toFixed(2);
   const area = a => state.units === 'metric' ? (a / 1e6).toFixed(2) + ' m²' : (a / 144).toFixed(1) + ' sq ft';
 
-  function renderResults(res, cuts, opts) {
+  function renderResults(res, cuts, opts, splices) {
     const sheet = res.kind === 'sheet';
     const pieceCount = cuts.reduce((t, c) => t + c.qty, 0);
-    let h = '<h2>Recommended layout</h2><div class="summary">';
+    let h = '<h2>Recommended layout</h2>';
+    if (isTrim()) {
+      h += '<div class="order">Order: ' + res.purchase.map(p => `<b>${p.count} × ${esc(p.stock.name)}</b>`).join(' + ') +
+        (res.priced ? ` (${money(res.cost)})` : '') + '</div>';
+      const total = cuts.reduce((t, c) => t + c.length * c.qty, 0);
+      h += `<p class="hint">Total trim needed ${fmt(total)} including ${fmt(Number(cur().allow ? parse(cur().allow) : 0) || 0)} extra per piece` +
+        (splices ? `, with ${splices} splice joint${splices > 1 ? 's' : ''} where walls are longer than your longest stock` : '') +
+        '. Many installers add about 10% for mistakes and bad boards.</p>';
+    }
+    h += '<div class="summary">';
     h += stat(res.count, sheet ? 'sheets needed' : 'boards needed');
     if (res.priced) h += stat(money(res.cost), 'material cost');
     h += stat(res.wastePct.toFixed(1) + '%', 'waste (incl. offcuts)');

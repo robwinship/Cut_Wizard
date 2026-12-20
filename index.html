@@ -26,6 +26,9 @@
   section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
   section.panel h2 { margin: 0 0 10px; font-size: 17px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  body:not(.tab-trim) .trim-only { display: none; }
+  .order { font-size: 18px; background: #fff7e8; border: 2px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  table.edit select { width: 100%; padding: 5px 4px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
   @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
   table.edit { width: 100%; border-collapse: collapse; }
   table.edit th { text-align: left; font-weight: 600; font-size: 13px; color: var(--muted); padding: 4px; }
@@ -95,6 +98,7 @@
   <div class="tabs">
     <button data-tab="board" class="active">Lumber (boards)</button>
     <button data-tab="sheet">Sheets (drywall / plywood)</button>
+    <button data-tab="trim">Trim / baseboard</button>
   </div>
 
   <div id="input-area">
@@ -110,6 +114,8 @@
         <label>Blade kerf <input id="set-kerf" type="text"></label>
         <label>Edge trim (each end/edge) <input id="set-trim" type="text"></label>
         <label>Keep offcuts at least <input id="set-minoff" type="text"></label>
+        <label class="trim-only">Extra per piece (miters/coping) <input id="set-allow" type="text"></label>
+        <label class="trim-only">Door/window casing width <input id="set-casing" type="text"></label>
       </div>
       <p class="hint" id="unit-hint"></p>
     </section>

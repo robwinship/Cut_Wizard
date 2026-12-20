@@ -387,7 +387,57 @@
     return a.largestOffcut > b.largestOffcut + EPS;
   }
 
-  const api = { parseLength, formatLength, optimize1D, optimize2D };
+  // ---------- Trim / baseboard ----------
+  // Turns trim "runs" into a 1D cut list.
+  // rows: [{type: 'wall'|'door'|'window', label, length, height, qty}]
+  //   wall:   one run of `length` (spliced if longer than the longest stock)
+  //   door:   casing legs 2 x (height + casingWidth) and a head (length + 2 x casingWidth)
+  //   window: 2 x (height + 2 x casingWidth) and 2 x (length + 2 x casingWidth)
+  // opts: {allowance (added to every piece), casingWidth, maxPiece (longest usable stock length)}
+  function expandTrim(rows, opts) {
+    const allow = opts.allowance || 0, cw = opts.casingWidth || 0, maxPiece = opts.maxPiece;
+    const cuts = [];
+    let splices = 0;
+    const add = (label, len, qty) => {
+      const parts = splitRun(len, maxPiece - allow);
+      if (parts.length > 1) splices += (parts.length - 1) * qty;
+      parts.forEach((p, i) => cuts.push({
+        label: parts.length > 1 ? `${label} (${i + 1}/${parts.length})` : label,
+        length: p + allow, qty,
+      }));
+    };
+    rows.forEach(r => {
+      const q = r.qty || 1;
+      if (r.type === 'door') {
+        add(r.label + ' leg', r.height + cw, 2 * q);
+        add(r.label + ' head', r.length + 2 * cw, q);
+      } else if (r.type === 'window') {
+        add(r.label + ' side', r.height + 2 * cw, 2 * q);
+        add(r.label + ' top/bottom', r.length + 2 * cw, 2 * q);
+      } else {
+        add(r.label, r.length, q);
+      }
+    });
+    return { cuts, splices };
+  }
+
+  // Split a run into pieces no longer than maxLen: full-length pieces plus the remainder.
+  // If the remainder would be a short stub (< 1/4 of maxLen), the last two pieces are evened out.
+  function splitRun(len, maxLen) {
+    if (!(maxLen > 0) || len <= maxLen + EPS) return [len];
+    const n = Math.ceil(len / maxLen - EPS);
+    const parts = Array(n - 1).fill(maxLen);
+    let rest = len - maxLen * (n - 1);
+    if (rest < maxLen / 4) {
+      const even = (maxLen + rest) / 2;
+      parts[n - 2] = even;
+      rest = even;
+    }
+    parts.push(rest);
+    return parts;
+  }
+
+  const api = { parseLength, formatLength, optimize1D, optimize2D, expandTrim, splitRun };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CutOptimizer = api;
 })(typeof window !== 'undefined' ? window : this);

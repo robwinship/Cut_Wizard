@@ -108,6 +108,31 @@
       ok(r.count <= 3, 'expected ≤3 sheets, got ' + r.count);
     });
 
+    t('trim: run shorter than stock is not split', () => eq(O.splitRun(100, 144).length, 1));
+    t('trim: long run splits into full + remainder', () => {
+      const p = O.splitRun(300, 144); eq(p.length, 3); eq(p.reduce((a, b) => a + b, 0), 300);
+      ok(p.every(x => x <= 144), 'piece too long');
+    });
+    t('trim: short stub is evened out', () => {
+      const p = O.splitRun(150, 144); eq(p.length, 2); eq(p[0], 75); eq(p[1], 75);
+    });
+    t('trim: door casing = 2 legs + head with casing width', () => {
+      const r = O.expandTrim([{ type: 'door', label: 'D', length: 36, height: 80, qty: 1 }], { allowance: 0, casingWidth: 2.5, maxPiece: 192 });
+      const leg = r.cuts.find(c => c.label === 'D leg'), head = r.cuts.find(c => c.label === 'D head');
+      eq(leg.length, 82.5); eq(leg.qty, 2); eq(head.length, 41); eq(head.qty, 1);
+    });
+    t('trim: window casing = 4 sides', () => {
+      const r = O.expandTrim([{ type: 'window', label: 'W', length: 48, height: 36, qty: 1 }], { allowance: 1, casingWidth: 2, maxPiece: 192 });
+      eq(r.cuts.reduce((t, c) => t + c.qty, 0), 4); eq(r.cuts[0].length, 41); eq(r.cuts[1].length, 53);
+    });
+    t('trim: 2 x 15ft walls with 16ft stock = 2 boards; 1 splice for a 20ft wall', () => {
+      const stock = [{ name: '16', length: 192, qty: Infinity }];
+      let e = O.expandTrim([{ type: 'wall', label: 'A', length: 180, qty: 2 }], { allowance: 0, maxPiece: 192 });
+      eq(O.optimize1D(stock, e.cuts, { kerf: 0.125 }).count, 2);
+      e = O.expandTrim([{ type: 'wall', label: 'B', length: 240, qty: 1 }], { allowance: 0, maxPiece: 192 });
+      eq(e.splices, 1); eq(O.optimize1D(stock, e.cuts, { kerf: 0.125 }).count, 2);
+    });
+
     return results;
   }
 

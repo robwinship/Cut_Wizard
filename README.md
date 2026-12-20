@@ -10,6 +10,10 @@ It runs entirely in your browser. There is nothing to install and no account, an
 
 - **Lumber (1D):** works out how to cut boards, mixing stock lengths (8', 10', 12', …) to find the cheapest combination.
 - **Sheets (2D):** lays out drywall or plywood using only edge-to-edge (guillotine) cuts that you can make with a saw or by scoring drywall. Pieces can be rotated, or locked to keep the grain direction.
+- **Trim / baseboard:** enter wall lengths, door openings and window openings, plus the trim lengths you can buy. Cut Wizard tells you how many boards to order.
+  - Walls longer than your longest stock are split at splice joints.
+  - Doors get casing on 2 legs and a head; windows get casing on all 4 sides, sized by the casing width.
+  - An "extra per piece" setting adds length to each piece to allow for miters and coping.
 - Accounts for blade kerf and edge trim.
 - Accepts sizes like `7' 3-1/2"`, `87 1/2`, `8ft` or `96`. Millimetres are supported too.
 - Shows a shopping list, cost, waste %, scale drawings, step-by-step cut marks and the offcuts worth keeping.
