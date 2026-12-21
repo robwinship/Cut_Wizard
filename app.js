@@ -161,12 +161,18 @@
 
   // ---------- Fraction calculator ----------
 
-  const CALC_FIELDS = { 'calc-expr': 'expr', 'calc-prec': 'prec', 'conv-dec': 'dec', 'conv-frac': 'frac', 'div-len': 'len', 'div-n': 'n' };
+  const CALC_FIELDS = { 'calc-expr': 'expr', 'calc-prec': 'prec', 'conv-dec': 'dec', 'conv-frac': 'frac',
+    'conv-met': 'met', 'conv-met-unit': 'metU', 'div-len': 'len', 'div-n': 'n' };
+  const CALC_DEFAULTS = { expr: '', prec: '16', dec: '', frac: '', met: '', metU: 'mm', len: '', n: '', mem: null,
+    mode: window.matchMedia('(max-width: 700px)').matches ? 'keypad' : 'typed' };
 
   function renderCalc() {
-    if (!state.calc) state.calc = { expr: '', prec: '16', dec: '', frac: '', len: '', n: '' };
+    state.calc = Object.assign({}, CALC_DEFAULTS, state.calc);
     Object.keys(CALC_FIELDS).forEach(id => { if ($(id).value !== state.calc[CALC_FIELDS[id]]) $(id).value = state.calc[CALC_FIELDS[id]]; });
+    document.body.classList.toggle('calc-keypad', state.calc.mode === 'keypad');
+    document.querySelectorAll('#calc-mode button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.calc.mode));
     updateCalc();
+    renderKeypad();
   }
 
   function updateCalc() {
@@ -189,7 +195,13 @@
 
     const fr = O.evalLengthExpr(c.frac);
     mark('conv-frac', c.frac.trim() !== '' && isNaN(fr));
-    $('conv-frac-out').innerHTML = isNaN(fr) ? '—' : `${+fr.toFixed(4)}" <span class="hint">(${+(fr * 25.4).toFixed(1)} mm)</span>`;
+    $('conv-frac-out').innerHTML = isNaN(fr) ? '—' : `${+fr.toFixed(4)}" <span class="hint">(${+(fr * 25.4).toFixed(1)} mm · ${+(fr * 2.54).toFixed(2)} cm)</span>`;
+
+    const met = Number(c.met);
+    const metOk = c.met.trim() !== '' && isFinite(met);
+    mark('conv-met', c.met.trim() !== '' && !metOk);
+    const metIn = met * (c.metU === 'cm' ? 10 : 1) / 25.4;
+    $('conv-met-out').innerHTML = metOk ? both(metIn) + ` <span class="hint">(${+metIn.toFixed(4)}")</span>` : '—';
 
     const len = O.evalLengthExpr(c.len), n = Number(c.n);
     mark('div-len', c.len.trim() !== '' && !(len > 0));
@@ -202,8 +214,144 @@
   }
 
   Object.keys(CALC_FIELDS).forEach(id => $(id).addEventListener('input', e => {
-    state.calc[CALC_FIELDS[id]] = e.target.value; save(); updateCalc();
+    state.calc[CALC_FIELDS[id]] = e.target.value; save(); updateCalc(); renderKeypad();
   }));
+  document.querySelectorAll('#calc-mode button').forEach(b => b.addEventListener('click', () => {
+    state.calc.mode = b.dataset.mode; save(); renderCalc();
+  }));
+
+  // ---------- Keypad calculator ----------
+  // items: finished numbers and operators, e.g. [7.5, '/']. entry: the number being keyed in,
+  // either { neg, w, n, d } (digit strings) or { v } (a recalled value).
+  const kp = { items: [], entry: null, shown: null };
+  const OPS = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+
+  function entryValue(e) {
+    if (!e) return NaN;
+    if ('v' in e) return e.v;
+    if (e.w === '' && e.n === '' && e.d === '') return NaN;
+    const w = e.w === '' || e.w === '.' ? 0 : Number(e.w);
+    let f = 0;
+    if (e.n !== '' || e.d !== '') {
+      if (e.n === '' || e.d === '' || Number(e.d) === 0) return NaN;
+      f = Number(e.n) / Number(e.d);
+    }
+    return (e.neg ? -1 : 1) * (w + f);
+  }
+
+  // * and / before + and -.
+  function evalItems(items) {
+    const t = items.slice();
+    for (let i = 1; i < t.length; i += 2) {
+      if (t[i] === '*' || t[i] === '/') {
+        t.splice(i - 1, 3, t[i] === '*' ? t[i - 1] * t[i + 1] : t[i - 1] / t[i + 1]); i -= 2;
+      }
+    }
+    let v = t[0];
+    for (let i = 1; i < t.length; i += 2) v = t[i] === '+' ? v + t[i + 1] : v - t[i + 1];
+    return v;
+  }
+
+  // Value as whole + stacked fraction, rounded to the chosen precision.
+  function fracHtml(v) {
+    if (!isFinite(v)) return 'Error';
+    const d = Number(state.calc.prec) || 16;
+    let parts = Math.round(Math.abs(v) * d);
+    const w = Math.floor(parts / d), f = parts % d, g = f ? gcdInt(f, d) : 1;
+    const sign = v < 0 && parts ? '−' : '';
+    const fr = f ? `<span class="fr"><span>${f / g}</span><span>${d / g}</span></span>` : '';
+    return sign + (w || !f ? w : '') + fr;
+  }
+  function gcdInt(a, b) { return b ? gcdInt(b, a % b) : a; }
+
+  function entryHtml(e) {
+    if ('v' in e) return fracHtml(e.v);
+    const ph = s => s === '' ? '<span class="ph">?</span>' : esc(s);
+    const fr = (e.n !== '' || e.d !== '') ? `<span class="fr"><span>${ph(e.n)}</span><span>${ph(e.d)}</span></span>` : '';
+    return (e.neg ? '−' : '') + esc(e.w) + fr;
+  }
+
+  const itemsHtml = items => items.map(x => typeof x === 'number' ? fracHtml(x) : OPS[x]).join(' ');
+
+  function renderKeypad() {
+    if (!state.calc) return;
+    const line = $('kp-line');
+    let h, dec = '';
+    if (kp.shown) {
+      h = `<span class="dim">${itemsHtml(kp.shown.items)} =</span> <b>${fracHtml(kp.shown.v)}</b>`;
+      if (isFinite(kp.shown.v)) dec = '(' + +kp.shown.v.toFixed(6) + ')';
+    } else {
+      h = `<span class="dim">${itemsHtml(kp.items)}</span> ` + (kp.entry ? `<b>${entryHtml(kp.entry)}</b>` : (kp.items.length ? '' : '<b>0</b>'));
+      const ev = entryValue(kp.entry);
+      if (isFinite(ev)) dec = '(' + +ev.toFixed(6) + ')';
+    }
+    line.innerHTML = h;
+    line.classList.toggle('bad', !!(kp.shown && !isFinite(kp.shown.v)));
+    line.scrollLeft = line.scrollWidth;
+    $('kp-dec').textContent = dec;
+    $('kp-mem').textContent = state.calc.mem != null ? 'M ' + O.formatFraction(state.calc.mem, Number(state.calc.prec) || 16).replace('"', '') : '';
+  }
+
+  // The number the memory keys act on: the entry being typed, else the last result.
+  function currentValue() {
+    if (kp.entry) return entryValue(kp.entry);
+    return kp.shown ? kp.shown.v : NaN;
+  }
+
+  function pressKey(k) {
+    if (k === 'C') { kp.items = []; kp.entry = null; kp.shown = null; }
+    else if (k === 'mc') { state.calc.mem = null; save(); }
+    else if (k === 'm+' || k === 'm-') {
+      const v = currentValue();
+      if (isFinite(v)) { state.calc.mem = (state.calc.mem || 0) + (k === 'm+' ? v : -v); save(); }
+    } else if (k === 'mr') {
+      if (state.calc.mem == null) return;
+      if (kp.shown) { kp.items = []; kp.shown = null; }
+      kp.entry = { v: state.calc.mem };
+    } else if (k === 'neg') {
+      if (kp.shown) { const v = kp.shown.v; kp.shown = null; kp.items = []; if (isFinite(v)) kp.entry = { v: -v }; }
+      else if (kp.entry) { if ('v' in kp.entry) kp.entry.v = -kp.entry.v; else kp.entry.neg = !kp.entry.neg; }
+      else kp.entry = { neg: true, w: '', n: '', d: '' };
+    } else if (OPS[k]) {
+      if (kp.shown) { if (!isFinite(kp.shown.v)) return; kp.items = [kp.shown.v]; kp.shown = null; }
+      else if (kp.entry) {
+        const v = entryValue(kp.entry);
+        if (!isFinite(v)) return;
+        kp.items.push(v); kp.entry = null;
+      } else if (kp.items.length && typeof kp.items[kp.items.length - 1] !== 'number') { kp.items.pop(); }
+      else if (!kp.items.length) kp.items.push(0);
+      kp.items.push(k);
+    } else if (k === '=') {
+      if (kp.shown) return;
+      if (kp.entry) {
+        const v = entryValue(kp.entry);
+        if (!isFinite(v)) return;
+        kp.items.push(v); kp.entry = null;
+      }
+      if (typeof kp.items[kp.items.length - 1] !== 'number') kp.items.pop();
+      if (!kp.items.length) return;
+      kp.shown = { items: kp.items, v: evalItems(kp.items) };
+      kp.items = [];
+    } else {
+      // Digit or backspace for a field: w (whole), n (numerator) or d (denominator).
+      const field = k[0], key = k.slice(1);
+      if (kp.shown) { kp.shown = null; kp.items = []; }
+      if (!kp.entry || 'v' in kp.entry) {
+        if (key === 'b') { if (kp.entry) kp.entry = null; renderKeypad(); return; }
+        kp.entry = { neg: false, w: '', n: '', d: '' };
+      }
+      const e = kp.entry;
+      if (key === 'b') e[field] = e[field].slice(0, -1);
+      else if (key === '.' && e.w.includes('.')) return;
+      else if (e[field].replace('.', '').length < 6) e[field] += key;
+    }
+    renderKeypad();
+  }
+
+  $('calc-keypad').addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]');
+    if (b) pressKey(b.dataset.k);
+  });
 
   // ---------- Events ----------
 

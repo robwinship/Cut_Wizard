@@ -36,6 +36,34 @@
   .calc-row + .calc-row { margin-top: 10px; }
   .calc-row input.wide { width: min(420px, 80vw); }
   .calc-row input.bad { border-color: var(--warn); background: #fff3f2; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+  .seg button { border: none; background: var(--panel); padding: 6px 14px; font: inherit; cursor: pointer; }
+  .seg button.active { background: var(--accent); color: var(--accent-ink); }
+  body:not(.calc-keypad) #calc-keypad, body.calc-keypad #calc-typed { display: none; }
+  .keypad { max-width: 460px; user-select: none; -webkit-user-select: none; }
+  .kp-display { background: #2f2a22; color: #f6efe2; border-radius: 8px; padding: 6px 12px 10px; margin-bottom: 10px; }
+  .kp-top { display: flex; justify-content: space-between; font-size: 13px; color: #c9bba3; min-height: 18px; }
+  .kp-line { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font-size: 34px; min-height: 64px; overflow-x: auto; white-space: nowrap; }
+  .kp-line .dim { color: #a89a83; }
+  .kp-line .fr { display: inline-flex; flex-direction: column; align-items: center; font-size: 0.5em; line-height: 1.05; vertical-align: middle; }
+  .kp-line .fr span:first-child { border-bottom: 2px solid currentColor; padding: 0 2px; }
+  .kp-line .ph { opacity: .45; }
+  .kp-line.bad { color: #ff9b8f; }
+  .kp-mem, .kp-ops { display: grid; gap: 6px; margin-bottom: 8px; }
+  .kp-mem { grid-template-columns: repeat(4, 1fr); }
+  .kp-ops { grid-template-columns: repeat(5, 1fr); margin: 8px 0 0; }
+  .kp-body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
+  .kp-grid .span2 { grid-column: span 2; }
+  .kp-label { grid-column: 1 / -1; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .kp-bar { grid-column: 1 / -1; height: 3px; background: var(--ink); border-radius: 2px; margin: 4px 0; }
+  .keypad button { font: inherit; font-size: 20px; padding: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: #faf8f3; cursor: pointer; touch-action: manipulation; }
+  .keypad button:active { filter: brightness(.9); }
+  .keypad .kp-frac button { background: #f1ebdf; }
+  .keypad .kp-mem button { background: #ebe6dc; font-size: 16px; }
+  .keypad .kp-ops button { background: #e6dfd2; font-size: 24px; }
+  .keypad button.eq { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .keypad button.clr { color: var(--warn); font-weight: 600; }
   #results.stale > :not(.stale-note) { opacity: .35; }
   .order { font-size: 18px; background: #fff7e8; border: 2px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
   table.edit select { width: 100%; padding: 5px 4px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
@@ -163,7 +191,9 @@
     <section class="panel">
       <h2>Calculator</h2>
       <div class="calc-row">
-        <label>Expression <input id="calc-expr" class="wide" type="text" placeholder="7' 3-1/2&quot; + 5/8 * 2"></label>
+        <div class="seg" id="calc-mode">
+          <button data-mode="keypad">Keypad</button><button data-mode="typed">Type</button>
+        </div>
         <label>Round to
           <select id="calc-prec">
             <option value="8">1/8"</option><option value="16">1/16"</option>
@@ -171,8 +201,48 @@
           </select>
         </label>
       </div>
-      <div class="calc-result" id="calc-out">—</div>
-      <p class="hint">Use + − × ÷ and parentheses. 3/4 (no spaces) is a fraction; 3 / 4 divides. 3-1/2 or 3 1/2 is a mixed number. Bare numbers are inches.</p>
+      <div id="calc-typed">
+        <div class="calc-row">
+          <label>Expression <input id="calc-expr" class="wide" type="text" placeholder="7' 3-1/2&quot; + 5/8 * 2"></label>
+        </div>
+        <div class="calc-result" id="calc-out">—</div>
+        <p class="hint">Use + − × ÷ and parentheses. 3/4 (no spaces) is a fraction; 3 / 4 divides. 3-1/2 or 3 1/2 is a mixed number. Bare numbers are inches; 25mm and 2.5cm also work.</p>
+      </div>
+      <div id="calc-keypad" class="keypad">
+        <div class="kp-display">
+          <div class="kp-top"><span id="kp-mem"></span><span id="kp-dec"></span></div>
+          <div class="kp-line" id="kp-line"></div>
+        </div>
+        <div class="kp-mem">
+          <button data-k="mc">mc</button><button data-k="m+">m+</button><button data-k="m-">m−</button><button data-k="mr">mr</button>
+        </div>
+        <div class="kp-body">
+          <div class="kp-grid">
+            <span class="kp-label">Whole number</span>
+            <button data-k="C" class="clr">C</button><button data-k="neg">±</button><button data-k="wb" aria-label="Backspace">⌫</button>
+            <button data-k="w7">7</button><button data-k="w8">8</button><button data-k="w9">9</button>
+            <button data-k="w4">4</button><button data-k="w5">5</button><button data-k="w6">6</button>
+            <button data-k="w1">1</button><button data-k="w2">2</button><button data-k="w3">3</button>
+            <button data-k="w0" class="span2">0</button><button data-k="w.">.</button>
+          </div>
+          <div class="kp-grid kp-frac">
+            <span class="kp-label">Numerator</span>
+            <button data-k="n1">1</button><button data-k="n2">2</button><button data-k="n3">3</button>
+            <button data-k="n4">4</button><button data-k="n5">5</button><button data-k="n6">6</button>
+            <button data-k="n7">7</button><button data-k="n8">8</button><button data-k="n9">9</button>
+            <button data-k="n0">0</button><button data-k="nb" class="span2" aria-label="Backspace numerator">⌫</button>
+            <span class="kp-bar"></span>
+            <span class="kp-label">Denominator</span>
+            <button data-k="d1">1</button><button data-k="d2">2</button><button data-k="d3">3</button>
+            <button data-k="d4">4</button><button data-k="d5">5</button><button data-k="d6">6</button>
+            <button data-k="d7">7</button><button data-k="d8">8</button><button data-k="d9">9</button>
+            <button data-k="d0">0</button><button data-k="db" class="span2" aria-label="Backspace denominator">⌫</button>
+          </div>
+        </div>
+        <div class="kp-ops">
+          <button data-k="+">+</button><button data-k="-">−</button><button data-k="*">×</button><button data-k="/">÷</button><button data-k="=" class="eq">=</button>
+        </div>
+      </div>
     </section>
     <section class="panel">
       <h2>Convert</h2>
@@ -183,6 +253,13 @@
       <div class="calc-row">
         <label>Fraction / ft-in <input id="conv-frac" type="text" placeholder="5' 7-3/8&quot;"></label>
         <span id="conv-frac-out" class="calc-result">—</span>
+      </div>
+      <div class="calc-row">
+        <label>Metric <input id="conv-met" type="text" inputmode="decimal" placeholder="300"></label>
+        <label>Unit
+          <select id="conv-met-unit"><option value="mm">mm</option><option value="cm">cm</option></select>
+        </label>
+        <span id="conv-met-out" class="calc-result">—</span>
       </div>
     </section>
     <section class="panel">

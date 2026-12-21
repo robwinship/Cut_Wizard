@@ -106,6 +106,8 @@
       const c = s[i];
       if (/\s/.test(c)) { i++; continue; }
       if ('+-*/()'.includes(c)) { toks.push(c); i++; continue; }
+      const mm = s.slice(i).match(/^(\d+(?:\.\d+)?)\s*(mm|cm)/);
+      if (mm) { toks.push(Number(mm[1]) * (mm[2] === 'cm' ? 10 : 1) / 25.4); i += mm[0].length; continue; }
       const m = s.slice(i).match(LEN_TOKEN);
       if (!m || !m[0].trim()) return NaN;
       const v = parseLength(m[0], 'imperial');

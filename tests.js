@@ -27,6 +27,7 @@
     t('calc: unary minus', () => eq(E('-3/4 + 1'), 0.25));
     t('calc: divide by zero is NaN', () => ok(isNaN(E('5 / 0'))));
     t('calc: garbage is NaN', () => ok(isNaN(E('3 +')) && isNaN(E('abc'))));
+    t('calc: mm and cm', () => { eq(E('25.4mm'), 1); eq(E('2.54 cm + 1'), 2); });
     t('parse negative fraction', () => eq(P('-3/4'), -0.75));
     t('formatFraction 1/32', () => ok(O.formatFraction(0.1, 32) === '3/32"', O.formatFraction(0.1, 32)));
     t('formatFraction inches only', () => ok(O.formatFraction(87.5, 16) === '87-1/2"'));
