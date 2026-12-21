@@ -54,7 +54,8 @@
   .kp-mem, .kp-ops { display: grid; gap: 6px; margin-bottom: 8px; }
   .kp-mem { grid-template-columns: repeat(4, 1fr); }
   .kp-ops { grid-template-columns: repeat(5, 1fr); margin: 8px 0 0; }
-  .kp-body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kp-body { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
+  .kp-grid.kp-whole { grid-template-columns: repeat(2, 1fr); }
   .kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
   .kp-grid .span2 { grid-column: span 2; }
   .kp-label { grid-column: 1 / -1; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -138,6 +139,20 @@
     header, .tabs, .no-print, #input-area { display: none !important; }
     body { background: #fff; }
     section.panel { border: none; padding: 0; }
+  }
+  /* Phones: no pad labels or memory keys; bigger keys fill the space. */
+  @media (max-width: 640px) {
+    .keypad .kp-label, .keypad .kp-mem, #kp-mem { display: none; }
+    .keypad { max-width: none; }
+    .kp-body { gap: 8px; }
+    .kp-grid { gap: 7px; }
+    /* !important beats the 16px rule above that stops iOS zooming (these are buttons, not inputs). */
+    .kp-grid button { font-size: 32px !important; padding: 9px 0; border-radius: 10px; }
+    .keypad .kp-ops { gap: 7px; margin-top: 10px; }
+    .keypad .kp-ops button { font-size: 34px !important; padding: 8px 0; border-radius: 10px; }
+    .kp-grid button.feet { font-size: 22px !important; }
+    .kp-grid button.clr { font-size: 26px !important; }
+    .kp-bar { margin: 6px 0; }
   }
 </style>
 </head>
@@ -232,13 +247,16 @@
           <button data-k="mc">mc</button><button data-k="m+">m+</button><button data-k="m-">m−</button><button data-k="mr">mr</button>
         </div>
         <div class="kp-body">
-          <div class="kp-grid">
+          <div class="kp-grid kp-whole">
             <span class="kp-label">Whole number</span>
-            <button data-k="C" class="clr">C</button><button data-k="neg">±</button><button data-k="wb" aria-label="Backspace">⌫</button>
-            <button data-k="w7">7</button><button data-k="w8">8</button><button data-k="w9">9</button>
-            <button data-k="w4">4</button><button data-k="w5">5</button><button data-k="w6">6</button>
-            <button data-k="w1">1</button><button data-k="w2">2</button><button data-k="w3">3</button>
-            <button data-k="w0">0</button><button data-k="w.">.</button><button data-k="ft" class="feet">Feet</button>
+            <button data-k="C" class="clr">C</button><button data-k="neg">±</button>
+            <button data-k="w1">1</button><button data-k="w2">2</button>
+            <button data-k="w3">3</button><button data-k="w4">4</button>
+            <button data-k="w5">5</button><button data-k="w6">6</button>
+            <button data-k="w7">7</button><button data-k="w8">8</button>
+            <button data-k="w9">9</button><button data-k="w0">0</button>
+            <button data-k="w.">.</button><button data-k="wb" aria-label="Backspace">⌫</button>
+            <button data-k="ft" class="feet span2">Feet</button>
           </div>
           <div class="kp-grid kp-frac">
             <span class="kp-label">Numerator</span>
