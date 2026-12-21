@@ -164,7 +164,7 @@
 
   const CALC_FIELDS = { 'calc-expr': 'expr', 'calc-prec': 'prec', 'conv-dec': 'dec', 'conv-frac': 'frac',
     'conv-met': 'met', 'conv-met-unit': 'metU', 'div-len': 'len', 'div-n': 'n' };
-  const CALC_DEFAULTS = { expr: '', prec: '16', dec: '', frac: '', met: '', metU: 'mm', len: '', n: '', mem: null,
+  const CALC_DEFAULTS = { expr: '', prec: '16', dec: '', frac: '', met: '', metU: 'mm', len: '', n: '', mem: null, hist: [],
     mode: 'keypad' };
 
   function renderCalc() {
@@ -226,6 +226,7 @@
   // either { neg, w, n, d } (digit strings) or { v } (a recalled value).
   const kp = { items: [], entry: null, shown: null };
   const OPS = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+  const HIST_MAX = 20;
 
   function entryValue(e) {
     if (!e) return NaN;
@@ -299,6 +300,11 @@
     line.classList.toggle('bad', !!(kp.shown && !isFinite(kp.shown.v)));
     line.scrollLeft = line.scrollWidth;
     $('kp-sub').innerHTML = sub;
+    const hist = state.calc.hist || [];
+    $('kp-hist').innerHTML = hist.length
+      ? hist.map((x, i) => `<li><button data-hist="${i}" title="Use this result"><span class="dim">${itemsHtml(x.items)} =</span> <b>${fracHtml(x.v, true)}</b></button></li>`).join('')
+      : '<li class="hint">Finished calculations appear here. Tap one to use its result.</li>';
+    $('kp-hist-clear').hidden = !hist.length;
     $('kp-dec').textContent = sub ? '' : dec;
     $('kp-mem').textContent = state.calc.mem != null ? 'M ' + O.formatFraction(state.calc.mem, Number(state.calc.prec) || 16, { feet: true }) : '';
   }
@@ -348,6 +354,11 @@
       if (!kp.items.length) return;
       kp.shown = { items: kp.items, v: evalItems(kp.items) };
       kp.items = [];
+      if (isFinite(kp.shown.v)) {
+        state.calc.hist.unshift({ items: kp.shown.items, v: kp.shown.v });
+        state.calc.hist.length = Math.min(state.calc.hist.length, HIST_MAX);
+        save();
+      }
     } else {
       // Digit or backspace for a field: w (whole), n (numerator) or d (denominator).
       const field = k[0], key = k.slice(1);
@@ -368,6 +379,19 @@
   $('calc-keypad').addEventListener('click', e => {
     const b = e.target.closest('button[data-k]');
     if (b) pressKey(b.dataset.k);
+    const h = e.target.closest('button[data-hist]');
+    if (h) {
+      // Recall a past result as the number being entered, like mr.
+      const x = state.calc.hist[Number(h.dataset.hist)];
+      if (!x) return;
+      if (kp.shown) { kp.items = []; kp.shown = null; }
+      kp.entry = { v: x.v };
+      renderKeypad();
+    }
+  });
+  $('kp-hist-clear').addEventListener('click', () => {
+    if (!confirm('Clear the calculation history?')) return;
+    state.calc.hist = []; save(); renderKeypad();
   });
 
   // ---------- Events ----------
