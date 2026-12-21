@@ -44,7 +44,7 @@
   .kp-display { background: #2f2a22; color: #f6efe2; border-radius: 8px; padding: 6px 12px 10px; margin-bottom: 10px; }
   .kp-top { display: flex; justify-content: space-between; font-size: 13px; color: #c9bba3; min-height: 18px; }
   .kp-line { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font-size: 34px; min-height: 64px; overflow-x: auto; white-space: nowrap; }
-  .kp-line { flex-wrap: wrap; white-space: normal; row-gap: 0; }
+  .kp-line { flex-wrap: wrap; white-space: normal; row-gap: 0; overflow: hidden; }
   .kp-line .dim { color: #a89a83; font-size: .6em; text-align: right; }
   .kp-line .fr { white-space: nowrap; }
   .kp-line .fr { display: inline-flex; flex-direction: column; align-items: center; font-size: 0.5em; line-height: 1.05; vertical-align: middle; }
@@ -140,20 +140,31 @@
     body { background: #fff; }
     section.panel { border: none; padding: 0; }
   }
-  /* Phones: no pad labels or memory keys; bigger keys fill the space. */
+  .keypad button { color: var(--ink); -webkit-tap-highlight-color: transparent; }
+  /* Phones: no pad labels or memory keys. The display, keys and operators fill exactly
+     one screen height (svh = the height left over when the browser toolbars are showing),
+     and scrolling snaps to the top of the calculator. */
   @media (max-width: 640px) {
+    html:has(body.tab-calc.calc-keypad) { scroll-snap-type: y proximity; }
+    .kp-screen { scroll-snap-align: start; height: 100vh; height: 100svh; box-sizing: border-box;
+      padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
     .keypad .kp-label, .keypad .kp-mem, #kp-mem { display: none; }
     .keypad { max-width: none; }
-    .kp-body { gap: 8px; }
-    .kp-grid { gap: 7px; }
+    .kp-display { flex: 0 0 auto; margin: 0; padding: 4px 12px 6px; }
+    .kp-line { min-height: 48px; }
+    .kp-body { flex: 1 1 auto; min-height: 0; gap: 8px; }
+    .kp-grid { gap: 7px; height: 100%; }
+    .kp-grid.kp-whole { grid-template-rows: repeat(8, 1fr); }
+    .kp-grid.kp-frac { grid-template-rows: repeat(4, 1fr) auto repeat(4, 1fr); }
     /* !important beats the 16px rule above that stops iOS zooming (these are buttons, not inputs). */
-    .kp-grid button { font-size: 32px !important; padding: 9px 0; border-radius: 10px; }
-    .keypad .kp-ops { gap: 7px; margin-top: 10px; }
-    .keypad .kp-ops button { font-size: 34px !important; padding: 8px 0; border-radius: 10px; }
+    .kp-grid button { font-size: 30px !important; padding: 0; min-height: 0; border-radius: 10px; }
+    .keypad .kp-ops { flex: 0 0 auto; gap: 7px; margin: 0; }
+    .keypad .kp-ops button { font-size: 32px !important; padding: 6px 0; border-radius: 10px; }
     .kp-grid button.feet { font-size: 22px !important; }
     .kp-grid button.clr { font-size: 26px !important; }
-    .kp-bar { margin: 6px 0; }
+    .kp-bar { margin: 3px 0; }
   }
+
 </style>
 </head>
 <body>
@@ -238,6 +249,7 @@
         <p class="hint">Use + − × ÷ and parentheses. 3/4 (no spaces) is a fraction; 3 / 4 divides. 3-1/2 or 3 1/2 is a mixed number. Bare numbers are inches; 25mm and 2.5cm also work.</p>
       </div>
       <div id="calc-keypad" class="keypad">
+        <div class="kp-screen">
         <div class="kp-display">
           <div class="kp-top"><span id="kp-mem"></span><span id="kp-dec"></span></div>
           <div class="kp-line" id="kp-line"></div>
@@ -274,6 +286,7 @@
         </div>
         <div class="kp-ops">
           <button data-k="+">+</button><button data-k="-">−</button><button data-k="*">×</button><button data-k="/">÷</button><button data-k="=" class="eq">=</button>
+        </div>
         </div>
         <div class="kp-hist-head"><h3>History</h3><button class="small" id="kp-hist-clear">Clear history</button></div>
         <ol class="kp-hist" id="kp-hist"></ol>
