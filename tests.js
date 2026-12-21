@@ -48,6 +48,16 @@
       }
     });
     t('balusters: span under max gap needs none', () => eq(O.spaceBalusters({ span: 3, width: 1.5, maxGap: 4 }).n, 0));
+    t('stair: even layout is level, rail marks scale by slope', () => {
+      const r = O.stairBalusters({ mode: 'even', rise: 7, run: 11, span: 36, width: 1.5, maxGap: 4 });
+      eq(r.n, 6); eq(r.gap, 27 / 7); eq(r.deg, Math.atan(7 / 11) * 180 / Math.PI);
+      eq(r.railGap, r.gap * Math.hypot(7, 11) / 11); eq(r.railSpan, 36 * Math.hypot(7, 11) / 11);
+    });
+    t('stair: per tread', () => {
+      const r = O.stairBalusters({ mode: 'tread', rise: 7, run: 10, treads: 4, perTread: 2, width: 1.5, maxGap: 4 });
+      eq(r.n, 8); eq(r.gap, 3.5); eq(r.marks[0].center, 2.5); eq(r.marks[1].center, 7.5); ok(r.ok); eq(r.minPerTread, 2);
+      ok(!O.stairBalusters({ mode: 'tread', rise: 7, run: 11, treads: 4, perTread: 2, width: 1.5, maxGap: 3.5 }).ok);
+    });
     t('balusters: bad input is null', () => ok(O.spaceBalusters({ span: NaN, width: 1.5, maxGap: 4 }) === null));
     t('parse negative fraction', () => eq(P('-3/4'), -0.75));
     t('formatFraction 1/32', () => ok(O.formatFraction(0.1, 32) === '3/32"', O.formatFraction(0.1, 32)));

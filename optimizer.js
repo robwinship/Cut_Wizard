@@ -535,7 +535,37 @@
     return { n, gap, onCenter: width + gap, marks };
   }
 
-  const api = { spaceBalusters, parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun, toInches, fromInchesTo };
+  // Stair balusters stand plumb, so the clear gap between two of them is measured level
+  // (square to the balusters), not along the sloped rail. Lay out on the level run, then
+  // scale by 1/cos(angle) to get distances along the rail.
+  // mode 'even': spread evenly across the level span between posts.
+  // mode 'tread': perTread balusters on each tread, centered in equal slots.
+  function stairBalusters(o) {
+    const rise = o && o.rise, run = o && o.run, width = o && o.width, maxGap = o && o.maxGap;
+    if (!(rise > 0) || !(run > 0) || !(width > 0) || !(maxGap > 0)) return null;
+    const angle = Math.atan2(rise, run), slope = 1 / Math.cos(angle);
+    const deg = angle * 180 / Math.PI;
+    if (o.mode === 'tread') {
+      const k = Math.floor(o.perTread), treads = Math.floor(o.treads);
+      if (!(k >= 1) || !(treads >= 1)) return null;
+      const oc = run / k, gap = oc - width;
+      if (!(gap > 0)) return null;
+      const marks = [];
+      for (let j = 0; j < k; j++) { const center = oc * (j + 0.5); marks.push({ edge: center - width / 2, center }); }
+      // Fewest per tread that keeps the gap at or under the max.
+      const minPerTread = Math.max(1, Math.ceil(run / (maxGap + width) - EPS));
+      return { mode: 'tread', deg, slope, n: k * treads, perTread: k, gap, onCenter: oc, railGap: gap * slope,
+        railOnCenter: oc * slope, ok: gap <= maxGap + EPS, minPerTread, marks,
+        railMarks: marks.map(m => ({ edge: m.edge * slope, center: m.center * slope })) };
+    }
+    const span = o.span;
+    const r = spaceBalusters({ span, width, maxGap });
+    if (!r) return null;
+    return Object.assign(r, { mode: 'even', deg, slope, ok: true, railSpan: span * slope, railGap: r.gap * slope,
+      railOnCenter: r.onCenter * slope, railMarks: r.marks.map(m => ({ edge: m.edge * slope, center: m.center * slope })) });
+  }
+
+  const api = { stairBalusters, spaceBalusters, parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun, toInches, fromInchesTo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CutOptimizer = api;
 })(typeof window !== 'undefined' ? window : this);

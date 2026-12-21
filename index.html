@@ -46,6 +46,7 @@
   .space-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
   .space-sec h3 { margin: 0 0 4px; }
   .space-sec svg { width: 100%; height: auto; max-height: 150px; display: block; margin: 8px 0; }
+  #space-area .st-hide { display: none; }
   .space-marks { font-size: 14px; line-height: 1.7; }
   .calc-result { font-size: 22px; font-weight: 600; margin: 8px 0 2px; }
   .calc-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
@@ -377,6 +378,22 @@
       <p class="hint">Span is the clear distance between the faces of the two posts. Use Qty for identical sections.</p>
     </section>
     <section class="panel" id="sp-out"></section>
+    <section class="panel">
+      <h2>Stair balusters</h2>
+      <div class="settings">
+        <label>Rise per step <input id="st-rise" type="text"></label>
+        <label>Run per step <input id="st-run" type="text"></label>
+        <label>Max gap <input id="st-gap" type="text"></label>
+        <label>Layout
+          <select id="st-mode"><option value="tread">Per tread</option><option value="even">Even between posts</option></select>
+        </label>
+        <label class="st-tread">Treads <input id="st-treads" type="text" inputmode="numeric"></label>
+        <label class="st-tread">Per tread <input id="st-per" type="text" inputmode="numeric"></label>
+        <label class="st-even">Level span between posts <input id="st-span" type="text"></label>
+      </div>
+      <p class="hint">Uses the baluster width above. Balusters stand plumb, so the gap is measured level (square to the balusters), not along the sloped rail. Many codes allow 4-3/8" between stair balusters and a 6" sphere at the triangle under the bottom rail. Check your local code.</p>
+      <div id="st-out"></div>
+    </section>
   </div>
 
   <section class="panel" id="results" hidden></section>
