@@ -806,4 +806,11 @@
   }
 
   renderAll();
+
+  // Launched from the home-screen icon on a phone: open straight onto the full-screen keypad
+  // (header and tabs sit just above it; scroll up to reach them).
+  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+  if (standalone && isCalc() && state.calc.mode === 'keypad' && matchMedia('(max-width: 640px)').matches) {
+    requestAnimationFrame(() => document.querySelector('.kp-screen').scrollIntoView({ block: 'start' }));
+  }
 })();

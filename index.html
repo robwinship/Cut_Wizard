@@ -172,6 +172,10 @@
     .kp-grid button.clr { font-size: 26px !important; }
     .kp-bar { margin: 3px 0; }
   }
+  /* Installed app: keep the keypad clear of the status bar / notch. */
+  @media (max-width: 640px) and (display-mode: standalone) {
+    .kp-screen { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  }
 
 </style>
 </head>
