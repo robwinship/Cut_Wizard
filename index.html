@@ -27,6 +27,15 @@
   section.panel h2 { margin: 0 0 10px; font-size: 17px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   body:not(.tab-trim) .trim-only { display: none; }
+  body:not(.tab-calc) .calc-only { display: none; }
+  body.tab-calc #input-area, body.tab-calc #results { display: none !important; }
+  .calc-result { font-size: 22px; font-weight: 600; margin: 8px 0 2px; }
+  .calc-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
+  .calc-row label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 3px; }
+  .calc-row input, .calc-row select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+  .calc-row + .calc-row { margin-top: 10px; }
+  .calc-row input.wide { width: min(420px, 80vw); }
+  .calc-row input.bad { border-color: var(--warn); background: #fff3f2; }
   #results.stale > :not(.stale-note) { opacity: .35; }
   .order { font-size: 18px; background: #fff7e8; border: 2px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
   table.edit select { width: 100%; padding: 5px 4px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
@@ -100,6 +109,7 @@
     <button data-tab="board" class="active">Lumber (boards)</button>
     <button data-tab="sheet">Sheets (drywall / plywood)</button>
     <button data-tab="trim">Trim / baseboard</button>
+    <button data-tab="calc">Fraction calc</button>
   </div>
 
   <div id="input-area">
@@ -147,6 +157,42 @@
       <button class="small" id="print">Print results</button>
       <button class="small" id="load-sample">Load sample project</button>
     </div>
+  </div>
+
+  <div id="calc-area" class="calc-only">
+    <section class="panel">
+      <h2>Calculator</h2>
+      <div class="calc-row">
+        <label>Expression <input id="calc-expr" class="wide" type="text" placeholder="7' 3-1/2&quot; + 5/8 * 2"></label>
+        <label>Round to
+          <select id="calc-prec">
+            <option value="8">1/8"</option><option value="16">1/16"</option>
+            <option value="32">1/32"</option><option value="64">1/64"</option>
+          </select>
+        </label>
+      </div>
+      <div class="calc-result" id="calc-out">—</div>
+      <p class="hint">Use + − × ÷ and parentheses. 3/4 (no spaces) is a fraction; 3 / 4 divides. 3-1/2 or 3 1/2 is a mixed number. Bare numbers are inches.</p>
+    </section>
+    <section class="panel">
+      <h2>Convert</h2>
+      <div class="calc-row">
+        <label>Decimal inches <input id="conv-dec" type="text" inputmode="decimal" placeholder="13.7143"></label>
+        <span id="conv-dec-out" class="calc-result">—</span>
+      </div>
+      <div class="calc-row">
+        <label>Fraction / ft-in <input id="conv-frac" type="text" placeholder="5' 7-3/8&quot;"></label>
+        <span id="conv-frac-out" class="calc-result">—</span>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Divide evenly</h2>
+      <div class="calc-row">
+        <label>Total length <input id="div-len" type="text" placeholder="96"></label>
+        <label>Equal pieces <input id="div-n" type="text" inputmode="numeric" placeholder="7"></label>
+      </div>
+      <div id="div-out"></div>
+    </section>
   </div>
 
   <section class="panel" id="results" hidden></section>

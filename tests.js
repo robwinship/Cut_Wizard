@@ -18,6 +18,19 @@
     t('parse ft word', () => eq(P('8ft'), 96));
     t('parse garbage is NaN', () => ok(isNaN(P('abc'))));
     t('format', () => ok(O.formatLength(87.5, 'imperial') === '7\' 3-1/2"', O.formatLength(87.5, 'imperial')));
+    const E = O.evalLengthExpr;
+    t('calc: 3/4 + 1/8', () => eq(E('3/4 + 1/8'), 0.875));
+    t('calc: ft-in minus mixed', () => eq(E('7\' 3-1/2" - 1-5/8'), 85.875));
+    t('calc: spaced slash is division', () => eq(E('3 / 4'), 0.75));
+    t('calc: parens and precedence', () => eq(E('(10 + 2) * 1/2'), 6));
+    t('calc: 1 - 5/8 is subtraction', () => eq(E('1 - 5/8'), 0.375));
+    t('calc: unary minus', () => eq(E('-3/4 + 1'), 0.25));
+    t('calc: divide by zero is NaN', () => ok(isNaN(E('5 / 0'))));
+    t('calc: garbage is NaN', () => ok(isNaN(E('3 +')) && isNaN(E('abc'))));
+    t('parse negative fraction', () => eq(P('-3/4'), -0.75));
+    t('formatFraction 1/32', () => ok(O.formatFraction(0.1, 32) === '3/32"', O.formatFraction(0.1, 32)));
+    t('formatFraction inches only', () => ok(O.formatFraction(87.5, 16) === '87-1/2"'));
+    t('divideEvenly 96 / 7', () => { const d = O.divideEvenly(96, 7); eq(d.piece, 96 / 7); eq(d.marks.length, 6); ok(O.formatFraction(d.piece, 32) === '13-23/32"'); });
     t('format whole feet', () => ok(O.formatLength(96, 'imperial') === "8'"));
 
     t('1D: 3x60 + 3x36 on 96" (no kerf) = 3 boards', () => {

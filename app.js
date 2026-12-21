@@ -59,12 +59,13 @@
   function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => { if (!$('results').hidden) runOptimize(true); }, 300);
+    refreshTimer = setTimeout(() => { if (!isCalc() && !$('results').hidden) runOptimize(true); }, 300);
   }
 
   const cur = () => state[state.tab];
   const isSheet = () => state.tab === 'sheet';
   const isTrim = () => state.tab === 'trim';
+  const isCalc = () => state.tab === 'calc';
   const fmt = v => O.formatLength(v, state.units);
   const parse = v => O.parseLength(v, state.units);
   const fromInches = inch => state.units === 'metric' ? String(Math.round(inch * 25.4)) : O.formatLength(inch, 'imperial');
@@ -77,6 +78,8 @@
 
   function renderAll() {
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+    document.body.classList.toggle('tab-calc', isCalc());
+    if (isCalc()) { renderCalc(); return; }
     $('set-units').value = state.units;
     $('set-kerf').value = cur().kerf;
     $('set-trim').value = cur().trim;
@@ -155,6 +158,52 @@
     PRESETS[state.tab].forEach((p, i) => { h += `<option value="${i}">${esc(p.name)}</option>`; });
     $('stock-preset').innerHTML = h;
   }
+
+  // ---------- Fraction calculator ----------
+
+  const CALC_FIELDS = { 'calc-expr': 'expr', 'calc-prec': 'prec', 'conv-dec': 'dec', 'conv-frac': 'frac', 'div-len': 'len', 'div-n': 'n' };
+
+  function renderCalc() {
+    if (!state.calc) state.calc = { expr: '', prec: '16', dec: '', frac: '', len: '', n: '' };
+    Object.keys(CALC_FIELDS).forEach(id => { if ($(id).value !== state.calc[CALC_FIELDS[id]]) $(id).value = state.calc[CALC_FIELDS[id]]; });
+    updateCalc();
+  }
+
+  function updateCalc() {
+    const c = state.calc, d = Number(c.prec) || 16;
+    const both = v => {
+      const inch = O.formatFraction(v, d), ftin = O.formatFraction(v, d, { feet: true });
+      return esc(inch) + (Math.abs(v) >= 12 && ftin !== inch ? ' &nbsp;=&nbsp; ' + esc(ftin) : '');
+    };
+    const mark = (id, bad) => $(id).classList.toggle('bad', bad);
+
+    const v = O.evalLengthExpr(c.expr);
+    mark('calc-expr', c.expr.trim() !== '' && isNaN(v));
+    $('calc-out').innerHTML = isNaN(v) ? '—'
+      : both(v) + ` <span class="hint">(${+v.toFixed(4)}" · ${+(v * 25.4).toFixed(1)} mm)</span>`;
+
+    const dec = Number(c.dec);
+    const decOk = c.dec.trim() !== '' && isFinite(dec);
+    mark('conv-dec', c.dec.trim() !== '' && !decOk);
+    $('conv-dec-out').innerHTML = decOk ? both(dec) : '—';
+
+    const fr = O.evalLengthExpr(c.frac);
+    mark('conv-frac', c.frac.trim() !== '' && isNaN(fr));
+    $('conv-frac-out').innerHTML = isNaN(fr) ? '—' : `${+fr.toFixed(4)}" <span class="hint">(${+(fr * 25.4).toFixed(1)} mm)</span>`;
+
+    const len = O.evalLengthExpr(c.len), n = Number(c.n);
+    mark('div-len', c.len.trim() !== '' && !(len > 0));
+    mark('div-n', c.n.trim() !== '' && !(Number.isInteger(n) && n >= 1));
+    const r = Number.isInteger(n) ? O.divideEvenly(len, n) : null;
+    $('div-out').innerHTML = !r ? '' :
+      `<div class="calc-result">${n} pieces of ${both(r.piece)}</div>` +
+      (r.marks.length ? '<p class="hint">Marks from the start: ' + r.marks.map(m => esc(O.formatFraction(m, d, { feet: true }))).join(', ') + '</p>' : '') +
+      '<p class="hint">Saw kerf is not subtracted.</p>';
+  }
+
+  Object.keys(CALC_FIELDS).forEach(id => $(id).addEventListener('input', e => {
+    state.calc[CALC_FIELDS[id]] = e.target.value; save(); updateCalc();
+  }));
 
   // ---------- Events ----------
 

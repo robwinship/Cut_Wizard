@@ -37,8 +37,15 @@
 
   // "3", "3.5", "3 1/2", "3-1/2", "1/2"
   function parseNumberWithFraction(str) {
-    const s = str.trim().replace(/^-/, '');
+    let s = str.trim();
+    const neg = s.startsWith('-');
+    if (neg) s = s.slice(1).trim();
     if (!s) return 0;
+    const v = parseUnsignedFraction(s);
+    return neg ? -v : v;
+  }
+
+  function parseUnsignedFraction(s) {
     let m = s.match(/^(\d+(?:\.\d+)?)$/);
     if (m) return Number(m[1]);
     m = s.match(/^(\d+)[\s-]+(\d+)\/(\d+)$/);
@@ -54,15 +61,23 @@
   function formatLength(v, units) {
     if (!isFinite(v)) return '—';
     if (units === 'metric') return (Math.round(v * 10) / 10) + ' mm';
-    let sixteenths = Math.round(v * 16);
-    const neg = sixteenths < 0;
-    sixteenths = Math.abs(sixteenths);
-    let whole = Math.floor(sixteenths / 16);
-    let frac = sixteenths % 16;
-    const feet = Math.floor(whole / 12);
-    const inch = whole % 12;
+    return formatFraction(v, 16, { feet: true });
+  }
+
+  // Inches as a fraction rounded to 1/denom. feet:true gives 7' 3-1/2", otherwise 87-1/2".
+  function formatFraction(v, denom, o) {
+    if (!isFinite(v)) return '—';
+    denom = denom || 16;
+    const useFeet = !!(o && o.feet);
+    let parts = Math.round(v * denom);
+    const neg = parts < 0;
+    parts = Math.abs(parts);
+    const whole = Math.floor(parts / denom);
+    const frac = parts % denom;
+    const feet = useFeet ? Math.floor(whole / 12) : 0;
+    const inch = useFeet ? whole % 12 : whole;
     let fracStr = '';
-    if (frac) { const g = gcd(frac, 16); fracStr = (frac / g) + '/' + (16 / g); }
+    if (frac) { const g = gcd(frac, denom); fracStr = (frac / g) + '/' + (denom / g); }
     let inchStr;
     if (inch && fracStr) inchStr = inch + '-' + fracStr + '"';
     else if (fracStr) inchStr = fracStr + '"';
@@ -71,7 +86,65 @@
     if (feet && !inch && !frac) out = feet + "'";
     else if (feet) out = feet + "' " + inchStr;
     else out = inchStr;
-    return (neg ? '-' : '') + out;
+    return (neg && parts ? '-' : '') + out;
+  }
+
+  // ---------- Length arithmetic ----------
+
+  // A length token: optional feet, then inches as 3, 3.5, 3/4, 3-1/2 or 3 1/2, optional ".
+  // A "/" touching digits on both sides is part of a fraction; "3 / 4" is division.
+  const LEN_TOKEN = /^(?:\d+(?:\.\d+)?\s*'\s*)?(?:\d+(?:\.\d+)?(?:(?:-|\s+)\d+\/\d+|\/\d+)?\s*"?)?/;
+
+  // Evaluates e.g. 7' 3-1/2" + 5/8 * 2 - (1 1/2). Returns inches, or NaN if invalid.
+  function evalLengthExpr(input) {
+    let s = String(input == null ? '' : input).toLowerCase()
+      .replace(/feet|foot|ft/g, "'").replace(/inches|inch|in/g, '"')
+      .replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/[×x]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-');
+    const toks = [];
+    let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if ('+-*/()'.includes(c)) { toks.push(c); i++; continue; }
+      const m = s.slice(i).match(LEN_TOKEN);
+      if (!m || !m[0].trim()) return NaN;
+      const v = parseLength(m[0], 'imperial');
+      if (isNaN(v)) return NaN;
+      toks.push(v); i += m[0].length;
+    }
+    if (!toks.length) return NaN;
+    let p = 0;
+    const peek = () => toks[p];
+    function expr() {
+      let v = term();
+      while (peek() === '+' || peek() === '-') { const op = toks[p++]; const r = term(); v = op === '+' ? v + r : v - r; }
+      return v;
+    }
+    function term() {
+      let v = unary();
+      while (peek() === '*' || peek() === '/') { const op = toks[p++]; const r = unary(); v = op === '*' ? v * r : v / r; }
+      return v;
+    }
+    function unary() {
+      if (peek() === '-') { p++; return -unary(); }
+      if (peek() === '+') { p++; return unary(); }
+      const t = toks[p++];
+      if (typeof t === 'number') return t;
+      if (t === '(') { const v = expr(); if (toks[p++] !== ')') return NaN; return v; }
+      return NaN;
+    }
+    const v = expr();
+    return p === toks.length && isFinite(v) ? v : NaN;
+  }
+
+  // Split a length into n equal pieces: piece size and the cumulative marks.
+  function divideEvenly(len, n) {
+    n = Math.floor(n);
+    if (!(len > 0) || !(n >= 1)) return null;
+    const piece = len / n;
+    const marks = [];
+    for (let k = 1; k < n; k++) marks.push(piece * k);
+    return { piece, marks };
   }
 
   // ---------- Helpers ----------
@@ -437,7 +510,7 @@
     return parts;
   }
 
-  const api = { parseLength, formatLength, optimize1D, optimize2D, expandTrim, splitRun };
+  const api = { parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CutOptimizer = api;
 })(typeof window !== 'undefined' ? window : this);
