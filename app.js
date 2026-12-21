@@ -25,7 +25,7 @@
 
   const DEFAULTS = {
     units: 'imperial',
-    tab: 'board',
+    tab: 'calc',
     board: { kerf: '1/8', trim: '0', minOff: '12', stocks: [], cuts: [] },
     sheet: { kerf: '0', trim: '0', minOff: '6', stocks: [], cuts: [] },
     trim: { kerf: '1/8', trim: '0', minOff: '12', allow: '1', casing: '2 1/4', stocks: [], cuts: [] },
@@ -39,6 +39,7 @@
   }
 
   let state = load();
+  state.tab = 'calc'; // every visit opens on the Fraction calculator
   if (state.calc) state.calc.mode = 'keypad';
   const $ = id => document.getElementById(id);
 
