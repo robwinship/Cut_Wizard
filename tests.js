@@ -31,6 +31,9 @@
     t('calc: unary minus', () => eq(E('-3/4 + 1'), 0.25));
     t('calc: divide by zero is NaN', () => ok(isNaN(E('5 / 0'))));
     t('calc: garbage is NaN', () => ok(isNaN(E('3 +')) && isNaN(E('abc'))));
+    t('calc metric: bare mm', () => eq(E('100 + 50', 'metric'), 150 / 25.4));
+    t('calc cm: bare cm', () => eq(E('10', 'cm'), 10 / 2.54));
+    t('calc cm: explicit feet', () => eq(E("8'", 'cm'), 96));
     t('calc: mm and cm', () => { eq(E('25.4mm'), 1); eq(E('2.54 cm + 1'), 2); });
     t('balusters: 36" span, 1-1/2 wide, 4" max', () => {
       const r = O.spaceBalusters({ span: 36, width: 1.5, maxGap: 4 });

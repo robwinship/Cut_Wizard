@@ -41,6 +41,9 @@
   let state = load();
   state.tab = 'calc'; // every visit opens on the Fraction calculator
   if (state.calc) state.calc.mode = 'keypad';
+  // The calculator's own unit: not saved, so it always opens in inches.
+  let calcUnits = 'imperial';
+  const calcMetric = () => calcUnits !== 'imperial';
   const $ = id => document.getElementById(id);
 
   function load() {
@@ -85,6 +88,8 @@
   function renderAll() {
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
     document.body.classList.toggle('tab-calc', isCalc());
+    const shownUnits = isCalc() ? calcUnits : state.units;
+    document.querySelectorAll('#unit-toggle button').forEach(b => b.classList.toggle('active', b.dataset.units === shownUnits));
     if (isCalc()) { renderCalc(); return; }
     document.body.classList.toggle('tab-space', isSpace());
     if (isSpace()) { renderSpace(); return; }
@@ -94,7 +99,6 @@
     $('set-minoff').value = cur().minOff;
     document.body.classList.toggle('tab-trim', isTrim());
     if (isTrim()) { $('set-allow').value = cur().allow; $('set-casing').value = cur().casing; }
-    document.querySelectorAll('#unit-toggle button').forEach(b => b.classList.toggle('active', b.dataset.units === state.units));
     $('unit-hint').textContent = state.units === 'metric'
       ? 'Enter all sizes in millimetres, e.g. 2440.'
       : state.units === 'cm' ? 'Enter all sizes in centimetres, e.g. 244.'
@@ -180,22 +184,42 @@
     state.calc = Object.assign({}, CALC_DEFAULTS, state.calc);
     Object.keys(CALC_FIELDS).forEach(id => { if ($(id).value !== state.calc[CALC_FIELDS[id]]) $(id).value = state.calc[CALC_FIELDS[id]]; });
     document.body.classList.toggle('calc-keypad', state.calc.mode === 'keypad');
+    document.body.classList.toggle('calc-metric', calcMetric());
+    $('kp-whole-label').textContent = calcUnits === 'metric' ? 'Millimetres' : calcUnits === 'cm' ? 'Centimetres' : 'Whole number';
+    $('calc-expr').placeholder = calcMetric() ? (calcUnits === 'cm' ? '244 - 12.5 * 2' : '2440 - 125 * 2') : '7\' 3-1/2" + 5/8 * 2';
+    $('div-len').placeholder = calcMetric() ? (calcUnits === 'cm' ? '244' : '2440') : '96';
     document.querySelectorAll('#calc-mode button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.calc.mode));
     updateCalc();
     renderKeypad();
   }
 
+  // Inches shown in the calculator's metric unit: mm to 0.1, cm to 0.01.
+  function metStr(v) {
+    if (!isFinite(v)) return 'Error';
+    const x = O.fromInchesTo(v, calcUnits), k = calcUnits === 'cm' ? 100 : 10;
+    return (Math.round(x * k) / k) + (calcUnits === 'cm' ? ' cm' : ' mm');
+  }
+
+  function setCalcUnits(u) {
+    if (u === calcUnits) return;
+    // Freeze a half-typed number so it keeps its length in the new unit.
+    if (kp.entry && !('v' in kp.entry)) { const v = entryValue(kp.entry); kp.entry = isFinite(v) ? { v } : null; }
+    calcUnits = u;
+    renderAll();
+  }
+
   function updateCalc() {
     const c = state.calc, d = Number(c.prec) || 16;
     const both = v => {
+      if (calcMetric()) return esc(metStr(v)) + ` <span class="hint">(${esc(O.formatFraction(v, d, { feet: true }))})</span>`;
       const inch = O.formatFraction(v, d), ftin = O.formatFraction(v, d, { feet: true });
       return esc(inch) + (Math.abs(v) >= 12 && ftin !== inch ? ' &nbsp;=&nbsp; ' + esc(ftin) : '');
     };
     const mark = (id, bad) => $(id).classList.toggle('bad', bad);
 
-    const v = O.evalLengthExpr(c.expr);
+    const v = O.evalLengthExpr(c.expr, calcUnits);
     mark('calc-expr', c.expr.trim() !== '' && isNaN(v));
-    $('calc-out').innerHTML = isNaN(v) ? '—'
+    $('calc-out').innerHTML = isNaN(v) ? '—' : calcMetric() ? both(v)
       : both(v) + ` <span class="hint">(${+v.toFixed(4)}" · ${+(v * 25.4).toFixed(1)} mm)</span>`;
 
     const dec = Number(c.dec);
@@ -213,13 +237,13 @@
     const metIn = met * (c.metU === 'cm' ? 10 : 1) / 25.4;
     $('conv-met-out').innerHTML = metOk ? both(metIn) + ` <span class="hint">(${+metIn.toFixed(4)}")</span>` : '—';
 
-    const len = O.evalLengthExpr(c.len), n = Number(c.n);
+    const len = O.evalLengthExpr(c.len, calcUnits), n = Number(c.n);
     mark('div-len', c.len.trim() !== '' && !(len > 0));
     mark('div-n', c.n.trim() !== '' && !(Number.isInteger(n) && n >= 1));
     const r = Number.isInteger(n) ? O.divideEvenly(len, n) : null;
     $('div-out').innerHTML = !r ? '' :
       `<div class="calc-result">${n} pieces of ${both(r.piece)}</div>` +
-      (r.marks.length ? '<p class="hint">Marks from the start: ' + r.marks.map(m => esc(O.formatFraction(m, d, { feet: true }))).join(', ') + '</p>' : '') +
+      (r.marks.length ? '<p class="hint">Marks from the start: ' + r.marks.map(m => esc(calcMetric() ? metStr(m) : O.formatFraction(m, d, { feet: true }))).join(', ') + '</p>' : '') +
       '<p class="hint">Saw kerf is not subtracted.</p>';
   }
 
@@ -241,6 +265,7 @@
     if (!e) return NaN;
     if ('v' in e) return e.v;
     if (e.ft === '' && e.w === '' && e.n === '' && e.d === '') return NaN;
+    if (calcMetric()) return e.w === '' || e.w === '.' ? NaN : (e.neg ? -1 : 1) * O.toInches(Number(e.w), calcUnits);
     const w = (e.ft === '' ? 0 : Number(e.ft) * 12) + (e.w === '' || e.w === '.' ? 0 : Number(e.w));
     let f = 0;
     if (e.n !== '' || e.d !== '') {
@@ -267,6 +292,7 @@
   // feet: values of 12" or more are shown as feet and inches, e.g. 16' 0½".
   function fracHtml(v, feet) {
     if (!isFinite(v)) return 'Error';
+    if (calcMetric()) return esc(metStr(v));
     const d = Number(state.calc.prec) || 16;
     const parts = Math.round(Math.abs(v) * d);
     let w = Math.floor(parts / d);
@@ -282,10 +308,17 @@
 
   function entryHtml(e) {
     if ('v' in e) return fracHtml(e.v, true);
+    if (calcMetric()) return (e.neg ? '−' : '') + esc(e.w) + (calcUnits === 'cm' ? ' cm' : ' mm');
     const ph = s => s === '' ? '<span class="ph">?</span>' : esc(s);
     const fr = (e.n !== '' || e.d !== '') ? `<span class="fr"><span>${ph(e.n)}</span><span>${ph(e.d)}</span></span>` : '';
     const inch = e.w + fr;
     return (e.neg ? '−' : '') + (e.ft !== '' ? esc(e.ft) + '\' ' : '') + (inch ? esc(e.w) + fr + '"' : '');
+  }
+
+  // Inch equivalent under a metric result, e.g. (8' 0-1/2" · 96.5")
+  function inchHint(v) {
+    const d = Number(state.calc.prec) || 16;
+    return esc('(' + O.formatFraction(v, d, { feet: true }) + ' · ' + +v.toFixed(3) + '")');
   }
 
   const itemsHtml = items => items.map(x => typeof x === 'number' ? fracHtml(x, true) : OPS[x]).join(' ');
@@ -296,14 +329,15 @@
     let h, dec = '', sub = '';
     if (kp.shown) {
       h = `<span class="dim">${itemsHtml(kp.shown.items)} =</span> <b>${fracHtml(kp.shown.v, true)}</b>`;
-      if (isFinite(kp.shown.v)) {
+      if (isFinite(kp.shown.v) && calcMetric()) sub = inchHint(kp.shown.v);
+      else if (isFinite(kp.shown.v)) {
         dec = '(' + +kp.shown.v.toFixed(6) + ')';
         if (Math.abs(kp.shown.v) >= 12) sub = fracHtml(kp.shown.v) + ' ' + dec;
       }
     } else {
       h = `<span class="dim">${itemsHtml(kp.items)}</span> ` + (kp.entry ? `<b>${entryHtml(kp.entry)}</b>` : (kp.items.length ? '' : '<b>0</b>'));
       const ev = entryValue(kp.entry);
-      if (isFinite(ev)) dec = '(' + +ev.toFixed(6) + ')';
+      if (isFinite(ev)) dec = calcMetric() ? '' : '(' + +ev.toFixed(6) + ')';
     }
     line.innerHTML = h;
     line.classList.toggle('bad', !!(kp.shown && !isFinite(kp.shown.v)));
@@ -315,7 +349,7 @@
       : '<li class="hint">Finished calculations appear here. Tap one to use its result.</li>';
     $('kp-hist-clear').hidden = !hist.length;
     $('kp-dec').textContent = sub ? '' : dec;
-    $('kp-mem').textContent = state.calc.mem != null ? 'M ' + O.formatFraction(state.calc.mem, Number(state.calc.prec) || 16, { feet: true }) : '';
+    $('kp-mem').textContent = state.calc.mem != null ? 'M ' + (calcMetric() ? metStr(state.calc.mem) : O.formatFraction(state.calc.mem, Number(state.calc.prec) || 16, { feet: true })) : '';
   }
 
   // The number the memory keys act on: the entry being typed, else the last result.
@@ -347,6 +381,8 @@
       } else if (kp.items.length && typeof kp.items[kp.items.length - 1] !== 'number') { kp.items.pop(); }
       else if (!kp.items.length) kp.items.push(0);
       kp.items.push(k);
+    } else if (calcMetric() && (k === 'ft' || k[0] === 'n' || k[0] === 'd')) {
+      return;
     } else if (k === 'ft') {
       // Digits typed so far become feet; the next whole-number digits are inches.
       const e = kp.entry;
@@ -497,6 +533,7 @@
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
     state.tab = b.dataset.tab;
     if (isCalc() && state.calc) state.calc.mode = 'keypad'; // the keypad is the default view each time the tab opens
+    if (isCalc()) { calcUnits = 'imperial'; kp.entry = null; kp.items = []; kp.shown = null; }
     save(); renderAll(); $('results').hidden = true;
   }));
 
@@ -543,7 +580,9 @@
     save(); renderAll();
   }
   $('set-units').addEventListener('change', e => setUnits(e.target.value));
-  document.querySelectorAll('#unit-toggle button').forEach(b => b.addEventListener('click', () => setUnits(b.dataset.units)));
+  document.querySelectorAll('#unit-toggle button').forEach(b => b.addEventListener('click', () => {
+    if (isCalc()) setCalcUnits(b.dataset.units); else setUnits(b.dataset.units);
+  }));
   $('set-kerf').addEventListener('input', e => { cur().kerf = e.target.value; save(); });
   $('set-trim').addEventListener('input', e => { cur().trim = e.target.value; save(); });
   $('set-minoff').addEventListener('input', e => { cur().minOff = e.target.value; save(); });

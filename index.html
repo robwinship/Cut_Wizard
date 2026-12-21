@@ -23,7 +23,10 @@
   #unit-toggle button { background: transparent; color: #fff; border: 0; padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer; }
   #unit-toggle button + button { border-left: 1px solid rgba(255,255,255,.5); }
   #unit-toggle button.active { background: #fff; color: #3b2a1a; font-weight: 600; }
-  body.tab-calc #unit-toggle { display: none; }
+  body.calc-metric .keypad .kp-frac, body.calc-metric .keypad .feet, body.calc-metric #prec-label { display: none; }
+  body.calc-metric .kp-body { grid-template-columns: 1fr; }
+  body.calc-metric .kp-grid.kp-whole { grid-template-columns: repeat(4, 1fr); }
+  body.calc-metric .kp-whole .kp-label { grid-column: 1 / -1; }
   main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
   .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
   .tabs button { padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; font: inherit; }
@@ -256,7 +259,7 @@
         <div class="seg" id="calc-mode">
           <button data-mode="keypad">Keypad</button><button data-mode="typed">Type</button>
         </div>
-        <label>Round to
+        <label id="prec-label">Round to
           <select id="calc-prec">
             <option value="8">1/8"</option><option value="16">1/16"</option>
             <option value="32">1/32"</option><option value="64">1/64"</option>
@@ -282,7 +285,7 @@
         </div>
         <div class="kp-body">
           <div class="kp-grid kp-whole">
-            <span class="kp-label">Whole number</span>
+            <span class="kp-label" id="kp-whole-label">Whole number</span>
             <button data-k="C" class="clr">C</button><button data-k="neg">±</button>
             <button data-k="w1">1</button><button data-k="w2">2</button>
             <button data-k="w3">3</button><button data-k="w4">4</button>

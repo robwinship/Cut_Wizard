@@ -105,7 +105,9 @@
   const LEN_TOKEN = /^(?:\d+(?:\.\d+)?\s*'\s*)?(?:\d+(?:\.\d+)?(?:(?:-|\s+)\d+\/\d+|\/\d+)?\s*"?)?/;
 
   // Evaluates e.g. 7' 3-1/2" + 5/8 * 2 - (1 1/2). Returns inches, or NaN if invalid.
-  function evalLengthExpr(input) {
+  // units 'metric' or 'cm': a bare number means mm or cm; ' and " still mean feet and inches.
+  function evalLengthExpr(input, units) {
+    const metric = units === 'metric' || units === 'cm';
     let s = String(input == null ? '' : input).toLowerCase()
       .replace(/feet|foot|ft/g, "'").replace(/inches|inch|in/g, '"')
       .replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/[×x]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-');
@@ -119,7 +121,7 @@
       if (mm) { toks.push(Number(mm[1]) * (mm[2] === 'cm' ? 10 : 1) / 25.4); i += mm[0].length; continue; }
       const m = s.slice(i).match(LEN_TOKEN);
       if (!m || !m[0].trim()) return NaN;
-      const v = parseLength(m[0], 'imperial');
+      const v = metric && !/['"]/.test(m[0]) ? toInches(parseLength(m[0].trim(), units), units) : parseLength(m[0], 'imperial');
       if (isNaN(v)) return NaN;
       toks.push(v); i += m[0].length;
     }
