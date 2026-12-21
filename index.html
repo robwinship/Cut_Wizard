@@ -19,6 +19,11 @@
   header { padding: 18px 24px; background: #3b2a1a; color: #fff; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
   header h1 { margin: 0; font-size: 22px; }
   header p { margin: 0; opacity: .8; }
+  #unit-toggle { margin-left: auto; align-self: center; display: inline-flex; border: 1px solid rgba(255,255,255,.5); border-radius: 6px; overflow: hidden; }
+  #unit-toggle button { background: transparent; color: #fff; border: 0; padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer; }
+  #unit-toggle button + button { border-left: 1px solid rgba(255,255,255,.5); }
+  #unit-toggle button.active { background: #fff; color: #3b2a1a; font-weight: 600; }
+  body.tab-calc #unit-toggle { display: none; }
   main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
   .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
   .tabs button { padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; font: inherit; }
@@ -183,6 +188,9 @@
 <header>
   <h1>Cut Wizard</h1>
   <p>Enter your stock and the cuts you need, and get layouts that use the least material.</p>
+  <div id="unit-toggle" role="group" aria-label="Units">
+    <button data-units="imperial">in</button><button data-units="metric">mm</button><button data-units="cm">cm</button>
+  </div>
 </header>
 <main>
   <div class="tabs">
@@ -201,6 +209,7 @@
           <select id="set-units">
             <option value="imperial">Feet / inches</option>
             <option value="metric">Millimetres</option>
+            <option value="cm">Centimetres</option>
           </select>
         </label>
         <label>Blade kerf <input id="set-kerf" type="text"></label>

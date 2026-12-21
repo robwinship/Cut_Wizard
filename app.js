@@ -71,7 +71,10 @@
   const isSpace = () => state.tab === 'space';
   const fmt = v => O.formatLength(v, state.units);
   const parse = v => O.parseLength(v, state.units);
-  const fromInches = inch => state.units === 'metric' ? String(Math.round(inch * 25.4)) : O.formatLength(inch, 'imperial');
+  // Length string for an inch value in the given units: fractions for imperial, bare numbers for metric.
+  const inchesToField = (inch, units) => units === 'imperial' ? O.formatLength(inch, 'imperial')
+    : String(units === 'cm' ? Math.round(O.fromInchesTo(inch, units) * 10) / 10 : Math.round(O.fromInchesTo(inch, units)));
+  const fromInches = inch => inchesToField(inch, state.units);
 
   // ---------- Rendering inputs ----------
 
@@ -91,8 +94,10 @@
     $('set-minoff').value = cur().minOff;
     document.body.classList.toggle('tab-trim', isTrim());
     if (isTrim()) { $('set-allow').value = cur().allow; $('set-casing').value = cur().casing; }
+    document.querySelectorAll('#unit-toggle button').forEach(b => b.classList.toggle('active', b.dataset.units === state.units));
     $('unit-hint').textContent = state.units === 'metric'
       ? 'Enter all sizes in millimetres, e.g. 2440.'
+      : state.units === 'cm' ? 'Enter all sizes in centimetres, e.g. 244.'
       : 'Enter sizes like 96, 87 1/2, 7\' 3-1/2", or 8\'. A bare number means inches.';
     $('rotate-hint').textContent = isSheet()
       ? 'Untick "Rotate" for pieces whose grain direction matters (e.g. plywood).'
@@ -515,7 +520,30 @@
     }
   });
 
-  $('set-units').addEventListener('change', e => { state.units = e.target.value; save(); renderAll(); });
+  // Switch units, converting every entered length so 96" becomes 243.8 cm rather than 96 cm.
+  function setUnits(next) {
+    const prev = state.units;
+    if (next === prev) return;
+    const conv = (obj, keys) => keys.forEach(k => {
+      if (!obj || obj[k] === undefined || String(obj[k]).trim() === '') return;
+      const v = O.parseLength(obj[k], prev);
+      if (isFinite(v)) obj[k] = inchesToField(O.toInches(v, prev), next);
+    });
+    ['board', 'sheet', 'trim'].forEach(tab => {
+      const t = state[tab]; if (!t) return;
+      conv(t, ['kerf', 'trim', 'minOff', 'allow', 'casing']);
+      t.stocks.forEach(x => conv(x, ['length', 'width']));
+      t.cuts.forEach(x => conv(x, ['length', 'width', 'height']));
+    });
+    if (state.space) {
+      conv(state.space, ['width', 'maxGap']);
+      (state.space.sections || []).forEach(x => conv(x, ['span']));
+    }
+    state.units = next;
+    save(); renderAll();
+  }
+  $('set-units').addEventListener('change', e => setUnits(e.target.value));
+  document.querySelectorAll('#unit-toggle button').forEach(b => b.addEventListener('click', () => setUnits(b.dataset.units)));
   $('set-kerf').addEventListener('input', e => { cur().kerf = e.target.value; save(); });
   $('set-trim').addEventListener('input', e => { cur().trim = e.target.value; save(); });
   $('set-minoff').addEventListener('input', e => { cur().minOff = e.target.value; save(); });
@@ -688,7 +716,7 @@
   }
 
   const money = v => '$' + v.toFixed(2);
-  const area = a => state.units === 'metric' ? (a / 1e6).toFixed(2) + ' m²' : (a / 144).toFixed(1) + ' sq ft';
+  const area = a => state.units === 'metric' ? (a / 1e6).toFixed(2) + ' m²' : state.units === 'cm' ? (a / 1e4).toFixed(2) + ' m²' : (a / 144).toFixed(1) + ' sq ft';
 
   function renderResults(res, cuts, opts, splices) {
     const sheet = res.kind === 'sheet';

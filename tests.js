@@ -18,6 +18,10 @@
     t('parse ft word', () => eq(P('8ft'), 96));
     t('parse garbage is NaN', () => ok(isNaN(P('abc'))));
     t('format', () => ok(O.formatLength(87.5, 'imperial') === '7\' 3-1/2"', O.formatLength(87.5, 'imperial')));
+    t('cm: parse and format', () => { eq(O.parseLength('244', 'cm'), 244); ok(O.formatLength(243.84, 'cm') === '243.8 cm'); });
+    t('cm: mm suffix converts', () => eq(O.parseLength('25 mm', 'cm'), 2.5));
+    t('mm: cm suffix converts', () => eq(O.parseLength('2.5cm', 'metric'), 25));
+    t('units round trip 96in', () => { eq(O.fromInchesTo(96, 'cm'), 243.84); eq(O.toInches(243.84, 'cm'), 96); eq(O.toInches(2438.4, 'metric'), 96); });
     const E = O.evalLengthExpr;
     t('calc: 3/4 + 1/8', () => eq(E('3/4 + 1/8'), 0.875));
     t('calc: ft-in minus mixed', () => eq(E('7\' 3-1/2" - 1-5/8'), 85.875));

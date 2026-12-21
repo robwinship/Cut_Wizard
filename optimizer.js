@@ -13,10 +13,13 @@
     if (input === null || input === undefined) return NaN;
     let s = String(input).trim().toLowerCase();
     if (!s) return NaN;
-    if (units === 'metric') {
-      s = s.replace(/mm$/, '').trim();
-      const v = Number(s);
-      return isFinite(v) ? v : NaN;
+    if (units === 'metric' || units === 'cm') {
+      // Plain number in the active unit; an explicit mm/cm suffix is converted.
+      const m = s.match(/^(-?\d*\.?\d+)\s*(mm|cm)?$/);
+      if (!m) return NaN;
+      const v = Number(m[1]), suf = m[2] || (units === 'cm' ? 'cm' : 'mm');
+      const mmVal = suf === 'cm' ? v * 10 : v;
+      return units === 'cm' ? mmVal / 10 : mmVal;
     }
     s = s.replace(/feet|foot|ft/g, "'").replace(/inches|inch|in/g, '"').replace(/[’′]/g, "'").replace(/[”″]/g, '"');
     let feet = 0;
@@ -57,10 +60,16 @@
 
   function gcd(a, b) { return b ? gcd(b, a % b) : a; }
 
+  // Per-inch factor for each unit system (imperial base unit is the inch).
+  const PER_INCH = { imperial: 1, metric: 25.4, cm: 2.54 };
+  function toInches(v, units) { return v / (PER_INCH[units] || 1); }
+  function fromInchesTo(inch, units) { return inch * (PER_INCH[units] || 1); }
+
   // Imperial: 87.5 -> 7' 3-1/2"  (rounded to 1/16)
   function formatLength(v, units) {
     if (!isFinite(v)) return '—';
     if (units === 'metric') return (Math.round(v * 10) / 10) + ' mm';
+    if (units === 'cm') return (Math.round(v * 10) / 10) + ' cm';
     return formatFraction(v, 16, { feet: true });
   }
 
@@ -524,7 +533,7 @@
     return { n, gap, onCenter: width + gap, marks };
   }
 
-  const api = { spaceBalusters, parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun };
+  const api = { spaceBalusters, parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun, toInches, fromInchesTo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CutOptimizer = api;
 })(typeof window !== 'undefined' ? window : this);
