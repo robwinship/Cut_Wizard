@@ -39,6 +39,7 @@
   }
 
   let state = load();
+  if (state.calc) state.calc.mode = 'keypad';
   const $ = id => document.getElementById(id);
 
   function load() {
@@ -164,7 +165,7 @@
   const CALC_FIELDS = { 'calc-expr': 'expr', 'calc-prec': 'prec', 'conv-dec': 'dec', 'conv-frac': 'frac',
     'conv-met': 'met', 'conv-met-unit': 'metU', 'div-len': 'len', 'div-n': 'n' };
   const CALC_DEFAULTS = { expr: '', prec: '16', dec: '', frac: '', met: '', metU: 'mm', len: '', n: '', mem: null,
-    mode: window.matchMedia('(max-width: 700px)').matches ? 'keypad' : 'typed' };
+    mode: 'keypad' };
 
   function renderCalc() {
     state.calc = Object.assign({}, CALC_DEFAULTS, state.calc);
@@ -356,7 +357,9 @@
   // ---------- Events ----------
 
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
-    state.tab = b.dataset.tab; save(); renderAll(); $('results').hidden = true;
+    state.tab = b.dataset.tab;
+    if (isCalc() && state.calc) state.calc.mode = 'keypad'; // the keypad is the default view each time the tab opens
+    save(); renderAll(); $('results').hidden = true;
   }));
 
   document.addEventListener('input', e => {
