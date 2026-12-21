@@ -185,7 +185,7 @@
     Object.keys(CALC_FIELDS).forEach(id => { if ($(id).value !== state.calc[CALC_FIELDS[id]]) $(id).value = state.calc[CALC_FIELDS[id]]; });
     document.body.classList.toggle('calc-keypad', state.calc.mode === 'keypad');
     document.body.classList.toggle('calc-metric', calcMetric());
-    $('kp-whole-label').textContent = calcUnits === 'metric' ? 'Millimetres' : calcUnits === 'cm' ? 'Centimetres' : 'Whole number';
+    $('kp-metric-label').textContent = calcUnits === 'cm' ? 'Centimetres' : 'Millimetres';
     $('calc-expr').placeholder = calcMetric() ? (calcUnits === 'cm' ? '244 - 12.5 * 2' : '2440 - 125 * 2') : '7\' 3-1/2" + 5/8 * 2';
     $('div-len').placeholder = calcMetric() ? (calcUnits === 'cm' ? '244' : '2440') : '96';
     document.querySelectorAll('#calc-mode button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.calc.mode));

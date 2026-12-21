@@ -23,10 +23,13 @@
   #unit-toggle button { background: transparent; color: #fff; border: 0; padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer; }
   #unit-toggle button + button { border-left: 1px solid rgba(255,255,255,.5); }
   #unit-toggle button.active { background: #fff; color: #3b2a1a; font-weight: 600; }
-  body.calc-metric .keypad .kp-frac, body.calc-metric .keypad .feet, body.calc-metric #prec-label { display: none; }
-  body.calc-metric .kp-body { grid-template-columns: 1fr; }
-  body.calc-metric .kp-grid.kp-whole { grid-template-columns: repeat(4, 1fr); }
-  body.calc-metric .kp-whole .kp-label { grid-column: 1 / -1; }
+  /* Metric: a standard 4-column calculator pad replaces the fraction pads. */
+  body.calc-metric .keypad .kp-body, body.calc-metric .keypad .kp-ops, body.calc-metric #prec-label { display: none; }
+  body:not(.calc-metric) #kp-metric { display: none; }
+  #kp-metric { grid-template-columns: repeat(4, 1fr); }
+  #kp-metric .span2 { grid-column: span 2; }
+  .keypad #kp-metric button.op { background: #e6dfd2; font-size: 24px; }
+  .keypad #kp-metric button.fn { background: #ebe6dc; }
   main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
   .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
   .tabs button { padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; font: inherit; }
@@ -172,6 +175,8 @@
     .kp-grid { gap: 7px; height: 100%; }
     .kp-grid.kp-whole { grid-template-rows: repeat(8, 1fr); }
     .kp-grid.kp-frac { grid-template-rows: repeat(4, 1fr) auto repeat(4, 1fr); }
+    #kp-metric { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(5, 1fr); height: auto; }
+    .keypad #kp-metric button.op, .keypad #kp-metric button.eq { font-size: 32px !important; }
     /* !important beats the 16px rule above that stops iOS zooming (these are buttons, not inputs). */
     .kp-grid button { font-size: 30px !important; padding: 0; min-height: 0; border-radius: 10px; }
     .keypad .kp-ops { flex: 0 0 auto; gap: 7px; margin: 0; }
@@ -308,6 +313,14 @@
             <button data-k="d7">7</button><button data-k="d8">8</button><button data-k="d9">9</button>
             <button data-k="d0">0</button><button data-k="db" class="span2" aria-label="Backspace denominator">⌫</button>
           </div>
+        </div>
+        <div class="kp-grid" id="kp-metric">
+          <span class="kp-label" id="kp-metric-label">Millimetres</span>
+          <button data-k="C" class="fn clr">C</button><button data-k="neg" class="fn">±</button><button data-k="wb" class="fn" aria-label="Backspace">⌫</button><button data-k="/" class="op">÷</button>
+          <button data-k="w7">7</button><button data-k="w8">8</button><button data-k="w9">9</button><button data-k="*" class="op">×</button>
+          <button data-k="w4">4</button><button data-k="w5">5</button><button data-k="w6">6</button><button data-k="-" class="op">−</button>
+          <button data-k="w1">1</button><button data-k="w2">2</button><button data-k="w3">3</button><button data-k="+" class="op">+</button>
+          <button data-k="w0" class="span2">0</button><button data-k="w.">.</button><button data-k="=" class="eq">=</button>
         </div>
         <div class="kp-ops">
           <button data-k="+">+</button><button data-k="-">−</button><button data-k="*">×</button><button data-k="/">÷</button><button data-k="=" class="eq">=</button>
