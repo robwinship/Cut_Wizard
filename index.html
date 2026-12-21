@@ -389,9 +389,18 @@
         </label>
         <label class="st-tread">Treads <input id="st-treads" type="text" inputmode="numeric"></label>
         <label class="st-tread">Per tread <input id="st-per" type="text" inputmode="numeric"></label>
+        <label class="st-tread">Bottom newel
+          <select id="st-bot"><option value="none">None</option><option value="floor">On the floor</option><option value="tread">On the first tread</option></select>
+        </label>
+        <label id="st-botd-lbl">Post face in front of first riser <input id="st-botd" type="text"></label>
+        <label class="st-tread">Top newel
+          <select id="st-top"><option value="none">None</option><option value="landing">On the landing</option><option value="tread">On the last tread</option></select>
+        </label>
+        <label id="st-topd-lbl">Post face past top riser <input id="st-topd" type="text"></label>
+        <label id="st-postw-lbl">Newel post width <input id="st-postw" type="text"></label>
         <label class="st-even">Level span between posts <input id="st-span" type="text"></label>
       </div>
-      <p class="hint">Uses the baluster width above. Balusters stand plumb, so the gap is measured level (square to the balusters), not along the sloped rail. Many codes allow 4-3/8" between stair balusters and a 6" sphere at the triangle under the bottom rail. Check your local code.</p>
+      <p class="hint">Newel distances are measured level from the face of the post that faces the balusters. Any balusters the posts cover are left out, and extras are added if the gap at a post is too wide. Uses the baluster width above. Balusters stand plumb, so the gap is measured level (square to the balusters), not along the sloped rail. Many codes allow 4-3/8" between stair balusters and a 6" sphere at the triangle under the bottom rail. Check your local code.</p>
       <div id="st-out"></div>
     </section>
   </div>

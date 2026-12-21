@@ -442,7 +442,8 @@
   // ---------- Baluster spacing ----------
 
   const SPACE_DEFAULTS = { width: '1 1/2', maxGap: '4', markAt: 'edge', sections: [{ label: 'Section 1', span: '', qty: '1' }],
-    stair: { rise: '7 1/2', run: '10', maxGap: '4 3/8', mode: 'tread', treads: '', perTread: '2', span: '' } };
+    stair: { rise: '7 1/2', run: '10', maxGap: '4 3/8', mode: 'tread', treads: '', perTread: '2', span: '',
+      bottom: 'floor', botD: '0', top: 'none', topD: '0', postW: '3 1/2' } };
 
   function renderSpace() {
     state.space = Object.assign(JSON.parse(JSON.stringify(SPACE_DEFAULTS)), state.space);
@@ -461,6 +462,7 @@
     const st = sp.stair;
     $('st-rise').value = st.rise; $('st-run').value = st.run; $('st-gap').value = st.maxGap; $('st-mode').value = st.mode;
     $('st-treads').value = st.treads; $('st-per').value = st.perTread; $('st-span').value = st.span;
+    $('st-bot').value = st.bottom; $('st-botd').value = st.botD; $('st-top').value = st.top; $('st-topd').value = st.topD; $('st-postw').value = st.postW;
     updateSpace();
   }
 
@@ -505,6 +507,16 @@
     const st = state.space.stair, width = parse(state.space.width);
     const rise = parse(st.rise), run = parse(st.run), maxGap = parse(st.maxGap), span = parse(st.span);
     const treads = Number(st.treads), per = Number(st.perTread), tread = st.mode === 'tread';
+    const postW = parse(st.postW), botD = st.botD === '' ? 0 : parse(st.botD), topD = st.topD === '' ? 0 : parse(st.topD);
+    const LBL = { floor: 'Post face in front of first riser', tread: 'Post face onto first tread', landing: 'Post face past top riser', ttread: 'Post face back onto last tread' };
+    $('st-botd-lbl').firstChild.textContent = (st.bottom === 'tread' ? LBL.tread : LBL.floor) + ' ';
+    $('st-topd-lbl').firstChild.textContent = (st.top === 'tread' ? LBL.ttread : LBL.landing) + ' ';
+    $('st-botd-lbl').classList.toggle('st-hide', !tread || st.bottom === 'none');
+    $('st-topd-lbl').classList.toggle('st-hide', !tread || st.top === 'none');
+    $('st-postw-lbl').classList.toggle('st-hide', !tread || (st.bottom === 'none' && st.top === 'none'));
+    $('st-botd').classList.toggle('bad', !(botD >= 0));
+    $('st-topd').classList.toggle('bad', !(topD >= 0));
+    $('st-postw').classList.toggle('bad', !(postW > 0));
     document.querySelectorAll('#space-area .st-tread').forEach(el => el.classList.toggle('st-hide', !tread));
     document.querySelectorAll('#space-area .st-even').forEach(el => el.classList.toggle('st-hide', tread));
     $('st-rise').classList.toggle('bad', !(rise > 0));
@@ -516,8 +528,9 @@
     const out = $('st-out');
     if (!(width > 0) || !(rise > 0) || !(run > 0) || !(maxGap > 0)) { out.innerHTML = '<p class="warn">Enter a valid baluster width, rise, run and max gap.</p>'; return; }
     if (tread ? st.treads === '' : st.span === '') { out.innerHTML = `<p class="hint">Enter the ${tread ? 'number of treads' : 'level span'} to see the layout.</p>`; return; }
-    const r = O.stairBalusters({ mode: st.mode, rise, run, width, maxGap, span, treads, perTread: per });
-    if (!r) { out.innerHTML = `<p class="warn">${tread && Math.floor(per) >= 1 ? 'That many balusters will not fit on one tread.' : 'Check the values above.'}</p>`; return; }
+    const r = O.stairBalusters({ mode: st.mode, rise, run, width, maxGap, span, treads, perTread: per,
+      bottom: { mode: st.bottom, dist: botD }, top: { mode: st.top, dist: topD } });
+    if (!r) { out.innerHTML = `<p class="warn">${tread && Math.floor(per) >= 1 ? 'That many balusters will not fit on one tread, or the newel posts leave no room.' : 'Check the values above.'}</p>`; return; }
     const ang = (+r.deg.toFixed(1)) + '°';
     const key = state.space.markAt === 'center' ? 'center' : 'edge';
     let h = `<div class="space-sec"><p>Stair angle <b>${ang}</b>. Cut the top of each baluster at <b>${ang}</b> (set the miter saw to ${ang}).</p>` +
@@ -526,37 +539,55 @@
       `<p>Along the rail: gap ${esc(fmt(r.railGap))}, ${esc(fmt(r.railOnCenter))} on center` +
       `${tread ? '' : `, rail length between posts ${esc(fmt(r.railSpan))}`}.</p>`;
     if (!r.ok) h += `<p class="warn">The ${esc(fmt(r.gap))} gap is over your ${esc(fmt(maxGap))} max. Use at least ${r.minPerTread} per tread.</p>`;
-    h += stairSvg(rise, run, width, r, tread ? Math.min(Math.floor(treads), 6) : 0, span);
+    if (tread && r.removed) h += `<p class="hint">${r.removed} baluster${r.removed === 1 ? ' is' : 's are'} left out where the newel post${r.bFace !== null && r.tFace !== null ? 's sit' : ' sits'}.</p>`;
+    if (tread && r.added) h += `<p class="hint">${r.added} extra baluster${r.added === 1 ? '' : 's'} added to close the gap at the newel post${r.added === 1 ? '' : 's'}.</p>`;
+    if (tread && r.bottomGap !== null) h += `<p>Bottom newel to first baluster: <b>${esc(fmt(r.bottomGap))}</b> level.</p>`;
+    if (tread && r.topGap !== null) h += `<p>Last baluster to top newel: <b>${esc(fmt(r.topGap))}</b> level.</p>`;
+    h += stairSvg(rise, run, width, r, tread ? Math.min(Math.floor(treads), 20) : 0, span, postW);
     if (r.n) {
       const lbl = key === 'center' ? 'baluster centers' : 'left edge of each baluster';
       const list = (ms) => ms.map((m, k) => `<span style="white-space:nowrap">${k + 1}: <b>${esc(fmt(m[key]))}</b></span>`).join(' &nbsp; ');
       h += tread
-        ? `<p class="space-marks"><span class="hint">On each tread, measured level from the back of the tread (face of the riser above) (${lbl}):</span><br>${list(r.marks)}</p>`
+        ? `<p class="space-marks"><span class="hint">On each ${r.bFace !== null || r.tFace !== null ? 'full ' : ''}tread, measured level from the back of the tread (face of the riser above) (${lbl}):</span><br>${list(r.marks)}</p>` +
+          (r.nearBottom.length ? `<p class="space-marks"><span class="hint">First tread, measured level up the stair from the bottom newel face (${lbl}):</span><br>${list(r.nearBottom.map(e => ({ edge: e, center: e + width / 2 })))}</p>` : '') +
+          (r.nearTop.length ? `<p class="space-marks"><span class="hint">Last tread, measured level down the stair from the top newel face (${key === 'center' ? 'baluster centers' : 'nearest edge of each baluster'}):</span><br>${list(r.nearTop.map(e => ({ edge: e, center: e + width / 2 })))}</p>` : '')
         : `<p class="space-marks"><span class="hint">Measured level from the lower post face (${lbl}):</span><br>${list(r.marks)}</p>` +
           `<p class="space-marks"><span class="hint">Same marks measured along the rail:</span><br>${list(r.railMarks)}</p>`;
     }
     out.innerHTML = h + '</div>';
   }
 
-  // Side view of a few steps with plumb balusters under a sloped rail (not to scale vertically).
-  function stairSvg(rise, run, width, r, treads, span) {
-    const tan = rise / run;
-    let n = treads, xs = [];
-    if (r.mode === 'tread') { for (let t = 0; t < n; t++) r.marks.forEach(m => xs.push(t * run + m.edge)); }
-    else { n = Math.max(1, Math.ceil(span / run)); xs = r.marks.map(m => m.edge); }
-    const W = Math.max(n * run, r.mode === 'even' ? span : 0), bh = 30, H = W * tan + bh + 4;
-    const yAt = x => H - Math.floor(x / run) * rise - rise; // tread surface under x (svg y)
-    let path = `M0 ${H}`;
-    for (let t = 0; t < n; t++) path += ` L${t * run} ${H - (t + 1) * rise} L${(t + 1) * run} ${H - (t + 1) * rise}`;
-    path += ` L${n * run} ${H} Z`;
-    const railY = x => H - rise - bh - x * tan;
+  // Side view of the stair: treads, plumb balusters, newel posts and the sloped rail.
+  // u is measured level from the first riser face, increasing up the stair.
+  function stairSvg(rise, run, width, r, treads, span, postW) {
+    const tan = rise / run, bh = 30;
+    let n = treads, pos, bFace = r.bFace, tFace = r.tFace;
+    if (r.mode === 'tread') pos = r.pos;
+    else { n = Math.max(1, Math.ceil(span / run)); pos = r.marks.map(m => m.edge); bFace = 0; tFace = span; }
+    const pw = postW > 0 ? postW : 3.5;
+    const x0 = Math.min(0, bFace !== null && bFace !== undefined ? bFace - pw : 0) - 2;
+    const x1 = Math.max(n * run, tFace !== null && tFace !== undefined ? tFace + pw : 0) + 2;
+    const H = (n + 1) * rise + bh + 8, W = x1 - x0;
+    const floorAt = u => u < 0 ? 0 : u >= n * run ? (n + 1) * rise : (Math.floor(u / run) + 1) * rise;
+    const Y = h => H - h, X = u => u - x0;
+    const railAt = u => rise + u * tan + bh;
+    let path = `M${X(x0)} ${Y(0)} L${X(0)} ${Y(0)}`;
+    for (let t = 0; t < n; t++) path += ` L${X(t * run)} ${Y((t + 1) * rise)} L${X((t + 1) * run)} ${Y((t + 1) * rise)}`;
+    path += ` L${X(n * run)} ${Y((n + 1) * rise)} L${X(x1)} ${Y((n + 1) * rise)} L${X(x1)} ${Y(0)} Z`;
     let h = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Stair baluster layout">` +
       `<path d="${path}" fill="#c9b48f"/>`;
-    xs.forEach(x => {
-      const top = railY(x + width / 2), bot = yAt(Math.min(x + width / 2, n * run - 0.01));
-      h += `<polygon points="${x},${railY(x)} ${x + width},${railY(x + width)} ${x + width},${bot} ${x},${bot}" fill="var(--piece)" stroke="var(--piece-line)" stroke-width="0.15"/>`;
+    const railFrom = bFace !== null && bFace !== undefined ? bFace : x0, railTo = tFace !== null && tFace !== undefined ? tFace : x1;
+    pos.forEach(u => {
+      const bot = floorAt(u + width / 2);
+      h += `<polygon points="${X(u)},${Y(railAt(u))} ${X(u + width)},${Y(railAt(u + width))} ${X(u + width)},${Y(bot)} ${X(u)},${Y(bot)}" fill="var(--piece)" stroke="var(--piece-line)" stroke-width="0.15"/>`;
     });
-    h += `<polygon points="0,${railY(0)} ${W},${railY(W)} ${W},${railY(W) - 2.5} 0,${railY(0) - 2.5}" fill="#8a5a2b"/>`;
+    h += `<polygon points="${X(railFrom)},${Y(railAt(railFrom))} ${X(railTo)},${Y(railAt(railTo))} ${X(railTo)},${Y(railAt(railTo) + 2.5)} ${X(railFrom)},${Y(railAt(railFrom) + 2.5)}" fill="#8a5a2b"/>`;
+    const post = (from, to) => {
+      const base = floorAt((from + to) / 2), topH = railAt(Math.max(from, to)) + 6;
+      h += `<rect x="${X(Math.min(from, to))}" y="${Y(topH)}" width="${Math.abs(to - from)}" height="${topH - base}" fill="#5a3d22"/>`;
+    };
+    if (bFace !== null && bFace !== undefined) post(bFace - pw, bFace);
+    if (tFace !== null && tFace !== undefined) post(tFace, tFace + pw);
     return h + '</svg>';
   }
 
@@ -579,7 +610,8 @@
     else if (t.id === 'sp-gap') sp.maxGap = t.value;
     else if (t.id === 'sp-mark') sp.markAt = t.value;
     else if (t.id && t.id.startsWith('st-')) {
-      const f = { 'st-rise': 'rise', 'st-run': 'run', 'st-gap': 'maxGap', 'st-mode': 'mode', 'st-treads': 'treads', 'st-per': 'perTread', 'st-span': 'span' }[t.id];
+      const f = { 'st-rise': 'rise', 'st-run': 'run', 'st-gap': 'maxGap', 'st-mode': 'mode', 'st-treads': 'treads', 'st-per': 'perTread', 'st-span': 'span',
+        'st-bot': 'bottom', 'st-botd': 'botD', 'st-top': 'top', 'st-topd': 'topD', 'st-postw': 'postW' }[t.id];
       if (!f) return;
       sp.stair[f] = t.value;
     }
@@ -645,7 +677,7 @@
     if (state.space) {
       conv(state.space, ['width', 'maxGap']);
       (state.space.sections || []).forEach(x => conv(x, ['span']));
-      conv(state.space.stair, ['rise', 'run', 'maxGap', 'span']);
+      conv(state.space.stair, ['rise', 'run', 'maxGap', 'span', 'botD', 'topD', 'postW']);
     }
     state.units = next;
     save(); renderAll();

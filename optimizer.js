@@ -554,9 +554,48 @@
       for (let j = 0; j < k; j++) { const center = oc * (j + 0.5); marks.push({ edge: center - width / 2, center }); }
       // Fewest per tread that keeps the gap at or under the max.
       const minPerTread = Math.max(1, Math.ceil(run / (maxGap + width) - EPS));
-      return { mode: 'tread', deg, slope, n: k * treads, perTread: k, gap, onCenter: oc, railGap: gap * slope,
+      // Every baluster's left edge, measured level from the face of the first riser (u = 0),
+      // increasing up the stair. Tread i (1-based) runs from (i-1)*run to i*run.
+      let pos = [];
+      for (let t = 0; t < treads; t++) marks.forEach(m => pos.push(t * run + m.edge));
+      // Newel posts. bottom/top: { mode, dist }. Bottom 'floor': post face is dist in front of
+      // the first riser; 'tread': post face is dist onto the first tread. Top 'landing': post
+      // face is dist past the top riser; 'tread': dist back onto the last tread.
+      const top = treads * run, b = o.bottom || {}, tp = o.top || {};
+      const bd = b.dist > 0 ? b.dist : 0, td = tp.dist > 0 ? tp.dist : 0;
+      const bFace = b.mode === 'floor' ? -bd : b.mode === 'tread' ? bd : null;
+      const tFace = tp.mode === 'landing' ? top + td : tp.mode === 'tread' ? top - td : null;
+      if (bFace !== null && tFace !== null && !(tFace - bFace > width)) return null;
+      let removed = 0;
+      pos = pos.filter(x => {
+        const keep = (bFace === null || x >= bFace - EPS) && (tFace === null || x + width <= tFace + EPS);
+        if (!keep) removed++;
+        return keep;
+      });
+      // Fill any opening at a post that is wider than the max gap with evenly spaced extras.
+      const fill = (from, to) => {
+        const r = spaceBalusters({ span: to - from, width, maxGap });
+        return r ? r.marks.map(m => from + m.edge) : [];
+      };
+      const added = [];
+      if (bFace !== null) {
+        const to = pos.length ? pos[0] : (tFace !== null ? tFace : top);
+        added.push(...fill(bFace, to));
+      }
+      if (tFace !== null) {
+        const from = pos.length ? pos[pos.length - 1] + width : (bFace !== null ? null : 0);
+        if (from !== null) added.push(...fill(from, tFace));
+      }
+      pos = pos.concat(added).sort((x, y) => x - y);
+      const bottomGap = bFace !== null && pos.length ? pos[0] - bFace : null;
+      const topGap = tFace !== null && pos.length ? tFace - pos[pos.length - 1] - width : null;
+      // Balusters on the first and last tread, measured level from each post face.
+      const nearBottom = bFace === null ? [] : pos.filter(x => x < run).map(x => x - bFace);
+      const nearTop = tFace === null ? [] : pos.filter(x => x + width > top - run).map(x => tFace - x - width).reverse();
+      return { mode: 'tread', deg, slope, n: pos.length, perTread: k, gap, onCenter: oc, railGap: gap * slope,
         railOnCenter: oc * slope, ok: gap <= maxGap + EPS, minPerTread, marks,
-        railMarks: marks.map(m => ({ edge: m.edge * slope, center: m.center * slope })) };
+        railMarks: marks.map(m => ({ edge: m.edge * slope, center: m.center * slope })),
+        pos, bFace, tFace, removed, added: added.length, bottomGap, topGap, nearBottom, nearTop };
     }
     const span = o.span;
     const r = spaceBalusters({ span, width, maxGap });

@@ -58,6 +58,26 @@
       eq(r.n, 8); eq(r.gap, 3.5); eq(r.marks[0].center, 2.5); eq(r.marks[1].center, 7.5); ok(r.ok); eq(r.minPerTread, 2);
       ok(!O.stairBalusters({ mode: 'tread', rise: 7, run: 11, treads: 4, perTread: 2, width: 1.5, maxGap: 3.5 }).ok);
     });
+    t('stair: bottom newel on first tread drops covered balusters and fills the gap', () => {
+      const base = { mode: 'tread', rise: 7, run: 10, treads: 4, perTread: 2, width: 1.5, maxGap: 4 };
+      const r = O.stairBalusters(Object.assign({}, base, { bottom: { mode: 'tread', dist: 3 } }));
+      // Slots at 1.75 and 6.75 on tread 1: the first is covered by the post (face at 3).
+      eq(r.removed, 1); eq(r.pos[0], 6.75); eq(r.bottomGap, 3.75); eq(r.n, 7);
+      const f = O.stairBalusters(Object.assign({}, base, { bottom: { mode: 'floor', dist: 6 } }));
+      // Post face 6" in front of the riser leaves 7.75" to the first baluster: one extra fills it.
+      eq(f.added, 1); ok(f.bottomGap <= 4); eq(f.n, 9);
+    });
+    t('stair: top newel', () => {
+      const base = { mode: 'tread', rise: 7, run: 10, treads: 4, perTread: 2, width: 1.5, maxGap: 4 };
+      const r = O.stairBalusters(Object.assign({}, base, { top: { mode: 'landing', dist: 0 } }));
+      eq(r.topGap, 1.75); eq(r.n, 8);
+      const t2 = O.stairBalusters(Object.assign({}, base, { top: { mode: 'tread', dist: 4 } }));
+      eq(t2.removed, 1); eq(t2.topGap, 36 - 31.75 - 1.5 + 0); eq(t2.n, 7);
+      // Every gap along the stair stays within the max.
+      const all = O.stairBalusters(Object.assign({}, base, { bottom: { mode: 'floor', dist: 9 }, top: { mode: 'landing', dist: 8 } }));
+      const edges = [all.bFace - 0].concat(all.pos.flatMap(x => [x, x + 1.5])).concat([all.tFace]);
+      for (let i = 0; i < edges.length; i += 2) ok(edges[i + 1] - edges[i] <= 4 + 1e-9, 'gap ' + i);
+    });
     t('balusters: bad input is null', () => ok(O.spaceBalusters({ span: NaN, width: 1.5, maxGap: 4 }) === null));
     t('parse negative fraction', () => eq(P('-3/4'), -0.75));
     t('formatFraction 1/32', () => ok(O.formatFraction(0.1, 32) === '3/32"', O.formatFraction(0.1, 32)));
