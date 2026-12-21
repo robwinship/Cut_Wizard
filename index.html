@@ -29,6 +29,13 @@
   body:not(.tab-trim) .trim-only { display: none; }
   body:not(.tab-calc) .calc-only { display: none; }
   body.tab-calc #input-area, body.tab-calc #results { display: none !important; }
+  body:not(.tab-space) .space-only { display: none; }
+  body.tab-space #input-area, body.tab-space #results { display: none !important; }
+  .space-total { font-size: 20px; }
+  .space-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .space-sec h3 { margin: 0 0 4px; }
+  .space-sec svg { width: 100%; height: auto; max-height: 150px; display: block; margin: 8px 0; }
+  .space-marks { font-size: 14px; line-height: 1.7; }
   .calc-result { font-size: 22px; font-weight: 600; margin: 8px 0 2px; }
   .calc-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
   .calc-row label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 3px; }
@@ -115,7 +122,8 @@
     header p { font-size: 13px; }
     main { padding: 12px 10px 40px; }
     section.panel { padding: 12px; }
-    .tabs button { flex: 1; padding: 10px 6px; font-size: 14px; }
+    .tabs { flex-wrap: wrap; }
+    .tabs button { flex: 1 1 30%; padding: 10px 6px; font-size: 14px; }
     .settings { gap: 10px; }
     .settings label { flex: 1 1 45%; }
     .settings input, .settings select { width: 100%; }
@@ -178,6 +186,7 @@
     <button data-tab="sheet">Sheets (drywall / plywood)</button>
     <button data-tab="trim">Trim / baseboard</button>
     <button data-tab="calc">Fraction calc</button>
+    <button data-tab="space">Baluster spacing</button>
   </div>
 
   <div id="input-area">
@@ -318,6 +327,27 @@
       </div>
       <div id="div-out"></div>
     </section>
+  </div>
+
+  <div id="space-area" class="space-only">
+    <section class="panel">
+      <h2>Balusters</h2>
+      <div class="settings">
+        <label>Baluster width <input id="sp-width" type="text"></label>
+        <label>Max gap <input id="sp-gap" type="text"></label>
+        <label>Marks measured to
+          <select id="sp-mark"><option value="edge">Left edge</option><option value="center">Center</option></select>
+        </label>
+      </div>
+      <p class="hint">Many building codes require that a 4" sphere can't pass between balusters, so 4" is a common maximum. Check your local code.</p>
+    </section>
+    <section class="panel">
+      <h2>Railing sections</h2>
+      <table class="edit" id="sp-table"></table>
+      <div class="row-actions"><button class="small" id="sp-add">+ Add section</button></div>
+      <p class="hint">Span is the clear distance between the faces of the two posts. Use Qty for identical sections.</p>
+    </section>
+    <section class="panel" id="sp-out"></section>
   </div>
 
   <section class="panel" id="results" hidden></section>

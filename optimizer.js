@@ -512,7 +512,19 @@
     return parts;
   }
 
-  const api = { parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun };
+  // Evenly space balusters between two posts. span = clear distance between post faces.
+  // Uses the fewest balusters that keep every gap (including the ones at the posts) <= maxGap.
+  function spaceBalusters(o) {
+    const span = o && o.span, width = o && o.width, maxGap = o && o.maxGap;
+    if (!(span > 0) || !(width > 0) || !(maxGap > 0)) return null;
+    const n = Math.max(0, Math.ceil((span - maxGap) / (width + maxGap) - EPS));
+    const gap = (span - n * width) / (n + 1);
+    const marks = [];
+    for (let i = 0; i < n; i++) { const edge = gap + i * (width + gap); marks.push({ edge, center: edge + width / 2 }); }
+    return { n, gap, onCenter: width + gap, marks };
+  }
+
+  const api = { spaceBalusters, parseLength, formatLength, formatFraction, evalLengthExpr, divideEvenly, optimize1D, optimize2D, expandTrim, splitRun };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CutOptimizer = api;
 })(typeof window !== 'undefined' ? window : this);

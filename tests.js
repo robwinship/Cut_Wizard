@@ -28,6 +28,20 @@
     t('calc: divide by zero is NaN', () => ok(isNaN(E('5 / 0'))));
     t('calc: garbage is NaN', () => ok(isNaN(E('3 +')) && isNaN(E('abc'))));
     t('calc: mm and cm', () => { eq(E('25.4mm'), 1); eq(E('2.54 cm + 1'), 2); });
+    t('balusters: 36" span, 1-1/2 wide, 4" max', () => {
+      const r = O.spaceBalusters({ span: 36, width: 1.5, maxGap: 4 });
+      eq(r.n, 6); eq(r.gap, 27 / 7); eq(r.marks[0].edge, 27 / 7);
+      const last = r.marks[r.n - 1]; eq(last.edge + 1.5 + r.gap, 36);
+    });
+    t('balusters: gap never over max and n is minimal', () => {
+      for (let span = 5; span <= 200; span += 0.25) {
+        const r = O.spaceBalusters({ span, width: 1.5, maxGap: 4 });
+        ok(r.gap <= 4 + 1e-9, 'gap at ' + span);
+        if (r.n > 0) ok((span - (r.n - 1) * 1.5) / r.n > 4 - 1e-9, 'one fewer would fit at ' + span);
+      }
+    });
+    t('balusters: span under max gap needs none', () => eq(O.spaceBalusters({ span: 3, width: 1.5, maxGap: 4 }).n, 0));
+    t('balusters: bad input is null', () => ok(O.spaceBalusters({ span: NaN, width: 1.5, maxGap: 4 }) === null));
     t('parse negative fraction', () => eq(P('-3/4'), -0.75));
     t('formatFraction 1/32', () => ok(O.formatFraction(0.1, 32) === '3/32"', O.formatFraction(0.1, 32)));
     t('formatFraction inches only', () => ok(O.formatFraction(87.5, 16) === '87-1/2"'));

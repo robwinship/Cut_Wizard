@@ -60,13 +60,14 @@
   function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => { if (!isCalc() && !$('results').hidden) runOptimize(true); }, 300);
+    refreshTimer = setTimeout(() => { if (!isCalc() && !isSpace() && !$('results').hidden) runOptimize(true); }, 300);
   }
 
   const cur = () => state[state.tab];
   const isSheet = () => state.tab === 'sheet';
   const isTrim = () => state.tab === 'trim';
   const isCalc = () => state.tab === 'calc';
+  const isSpace = () => state.tab === 'space';
   const fmt = v => O.formatLength(v, state.units);
   const parse = v => O.parseLength(v, state.units);
   const fromInches = inch => state.units === 'metric' ? String(Math.round(inch * 25.4)) : O.formatLength(inch, 'imperial');
@@ -81,6 +82,8 @@
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
     document.body.classList.toggle('tab-calc', isCalc());
     if (isCalc()) { renderCalc(); return; }
+    document.body.classList.toggle('tab-space', isSpace());
+    if (isSpace()) { renderSpace(); return; }
     $('set-units').value = state.units;
     $('set-kerf').value = cur().kerf;
     $('set-trim').value = cur().trim;
@@ -392,6 +395,95 @@
   $('kp-hist-clear').addEventListener('click', () => {
     if (!confirm('Clear the calculation history?')) return;
     state.calc.hist = []; save(); renderKeypad();
+  });
+
+  // ---------- Baluster spacing ----------
+
+  const SPACE_DEFAULTS = { width: '1 1/2', maxGap: '4', markAt: 'edge', sections: [{ label: 'Section 1', span: '', qty: '1' }] };
+
+  function renderSpace() {
+    state.space = Object.assign(JSON.parse(JSON.stringify(SPACE_DEFAULTS)), state.space);
+    const sp = state.space;
+    $('sp-width').value = sp.width; $('sp-gap').value = sp.maxGap; $('sp-mark').value = sp.markAt;
+    let h = '<tr><th>Label</th><th>Span between posts</th><th>Qty</th><th></th></tr>';
+    sp.sections.forEach((x, i) => {
+      h += '<tr>' +
+        `<td data-label="Label"><input type="text" data-sp="${i}" data-f="label" value="${esc(x.label)}"></td>` +
+        `<td data-label="Span between posts"><input type="text" data-sp="${i}" data-f="span" value="${esc(x.span)}"></td>` +
+        `<td data-label="Qty"><input type="text" inputmode="numeric" data-sp="${i}" data-f="qty" value="${esc(x.qty)}"></td>` +
+        `<td class="del-cell"><button class="del" data-sp-del="${i}" title="Remove">✕</button></td></tr>`;
+    });
+    $('sp-table').innerHTML = h;
+    updateSpace();
+  }
+
+  function updateSpace() {
+    const sp = state.space;
+    const width = parse(sp.width), maxGap = parse(sp.maxGap);
+    $('sp-width').classList.toggle('bad', !(width > 0));
+    $('sp-gap').classList.toggle('bad', !(maxGap > 0));
+    document.querySelectorAll('#sp-table input').forEach(inp => {
+      const x = sp.sections[Number(inp.dataset.sp)];
+      const bad = inp.dataset.f === 'span' ? x.span !== '' && !(parse(x.span) > 0)
+        : inp.dataset.f === 'qty' ? x.qty !== '' && !(Math.floor(Number(x.qty)) >= 1) : false;
+      inp.classList.toggle('bad', bad);
+    });
+    if (!(width > 0) || !(maxGap > 0)) { $('sp-out').innerHTML = '<p class="warn">Enter a valid baluster width and max gap.</p>'; return; }
+    let total = 0, body = '';
+    sp.sections.forEach((x, i) => {
+      const span = parse(x.span), qty = x.qty === '' ? 1 : Math.floor(Number(x.qty));
+      if (!(span > 0) || !(qty >= 1)) return;
+      const r = O.spaceBalusters({ span, width, maxGap });
+      total += r.n * qty;
+      const label = esc(x.label || 'Section ' + (i + 1));
+      body += `<div class="space-sec"><h3>${label}${qty > 1 ? ' × ' + qty : ''}</h3>` +
+        `<p><b>${r.n} baluster${r.n === 1 ? '' : 's'}</b>${qty > 1 ? ` each (${r.n * qty} total)` : ''}, ` +
+        `gaps of <b>${esc(fmt(r.gap))}</b> <span class="hint">(${+r.gap.toFixed(4)})</span>, ` +
+        `${esc(fmt(r.onCenter))} on center.</p>` + spaceSvg(span, width, r);
+      if (r.n) {
+        const key = sp.markAt === 'center' ? 'center' : 'edge';
+        body += `<p class="space-marks"><span class="hint">Marks from the left post face (${key === 'center' ? 'baluster centers' : 'left edge of each baluster'}):</span><br>` +
+          r.marks.map((m, k) => `<span style="white-space:nowrap">${k + 1}: <b>${esc(fmt(m[key]))}</b></span>`).join(' &nbsp; ') + '</p>';
+      }
+      body += '</div>';
+    });
+    $('sp-out').innerHTML = body
+      ? `<h2>Results</h2><p class="space-total">Total: <b>${total} baluster${total === 1 ? '' : 's'}</b></p>` +
+        '<p class="hint">Buy a few extra for damaged or crooked pieces.</p>' + body
+      : '<h2>Results</h2><p class="hint">Enter a span to see the layout.</p>';
+  }
+
+  // To-scale drawing: posts at each end, rail on top, balusters between.
+  function spaceSvg(span, width, r) {
+    const post = Math.max(3.5, width * 2), W = span + post * 2, H = 34, top = 4, bh = 26;
+    let h = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Baluster layout, to scale">` +
+      `<rect x="0" y="0" width="${post}" height="${H}" fill="#5a3d22"/>` +
+      `<rect x="${post + span}" y="0" width="${post}" height="${H}" fill="#5a3d22"/>` +
+      `<rect x="${post}" y="0" width="${span}" height="${top}" fill="#8a5a2b"/>`;
+    r.marks.forEach(m => {
+      h += `<rect x="${post + m.edge}" y="${top}" width="${width}" height="${bh}" fill="var(--piece)" stroke="var(--piece-line)" stroke-width="0.15"/>`;
+    });
+    return h + '</svg>';
+  }
+
+  $('space-area').addEventListener('input', e => {
+    const t = e.target, sp = state.space;
+    if (t.id === 'sp-width') sp.width = t.value;
+    else if (t.id === 'sp-gap') sp.maxGap = t.value;
+    else if (t.id === 'sp-mark') sp.markAt = t.value;
+    else if (t.dataset.sp) sp.sections[Number(t.dataset.sp)][t.dataset.f] = t.value;
+    else return;
+    save(); updateSpace();
+  });
+  $('space-area').addEventListener('click', e => {
+    const t = e.target;
+    if (t.id === 'sp-add') {
+      state.space.sections.push({ label: 'Section ' + (state.space.sections.length + 1), span: '', qty: '1' });
+      save(); renderSpace();
+    } else if (t.dataset.spDel) {
+      state.space.sections.splice(Number(t.dataset.spDel), 1);
+      save(); renderSpace();
+    }
   });
 
   // ---------- Events ----------
