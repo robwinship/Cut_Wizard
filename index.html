@@ -44,7 +44,9 @@
   .kp-display { background: #2f2a22; color: #f6efe2; border-radius: 8px; padding: 6px 12px 10px; margin-bottom: 10px; }
   .kp-top { display: flex; justify-content: space-between; font-size: 13px; color: #c9bba3; min-height: 18px; }
   .kp-line { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font-size: 34px; min-height: 64px; overflow-x: auto; white-space: nowrap; }
-  .kp-line .dim { color: #a89a83; }
+  .kp-line { flex-wrap: wrap; white-space: normal; row-gap: 0; }
+  .kp-line .dim { color: #a89a83; font-size: .6em; text-align: right; }
+  .kp-line .fr { white-space: nowrap; }
   .kp-line .fr { display: inline-flex; flex-direction: column; align-items: center; font-size: 0.5em; line-height: 1.05; vertical-align: middle; }
   .kp-line .fr span:first-child { border-bottom: 2px solid currentColor; padding: 0 2px; }
   .kp-line .ph { opacity: .45; }
@@ -63,6 +65,10 @@
   .keypad .kp-mem button { background: #ebe6dc; font-size: 16px; }
   .keypad .kp-ops button { background: #e6dfd2; font-size: 24px; }
   .keypad button.eq { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .kp-sub { text-align: right; font-size: 16px; color: #c9bba3; min-height: 20px; }
+  .kp-sub .fr { display: inline-flex; flex-direction: column; align-items: center; font-size: 0.6em; line-height: 1.05; vertical-align: middle; }
+  .kp-sub .fr span:first-child { border-bottom: 1px solid currentColor; }
+  .keypad button.feet { background: #e6dfd2; font-size: 16px; font-weight: 600; }
   .keypad button.clr { color: var(--warn); font-weight: 600; }
   #results.stale > :not(.stale-note) { opacity: .35; }
   .order { font-size: 18px; background: #fff7e8; border: 2px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
@@ -212,6 +218,7 @@
         <div class="kp-display">
           <div class="kp-top"><span id="kp-mem"></span><span id="kp-dec"></span></div>
           <div class="kp-line" id="kp-line"></div>
+          <div class="kp-sub" id="kp-sub"></div>
         </div>
         <div class="kp-mem">
           <button data-k="mc">mc</button><button data-k="m+">m+</button><button data-k="m-">m−</button><button data-k="mr">mr</button>
@@ -223,7 +230,7 @@
             <button data-k="w7">7</button><button data-k="w8">8</button><button data-k="w9">9</button>
             <button data-k="w4">4</button><button data-k="w5">5</button><button data-k="w6">6</button>
             <button data-k="w1">1</button><button data-k="w2">2</button><button data-k="w3">3</button>
-            <button data-k="w0" class="span2">0</button><button data-k="w.">.</button>
+            <button data-k="w0">0</button><button data-k="w.">.</button><button data-k="ft" class="feet">Feet</button>
           </div>
           <div class="kp-grid kp-frac">
             <span class="kp-label">Numerator</span>

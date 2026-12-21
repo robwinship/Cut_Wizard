@@ -1,5 +1,5 @@
 /* Offline cache so the installed app works without a connection. Bump VERSION when files change. */
-const VERSION = 'cut-wizard-v4';
+const VERSION = 'cut-wizard-v5';
 const FILES = ['./', './index.html', './app.js', './optimizer.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

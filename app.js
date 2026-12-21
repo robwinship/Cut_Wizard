@@ -230,8 +230,8 @@
   function entryValue(e) {
     if (!e) return NaN;
     if ('v' in e) return e.v;
-    if (e.w === '' && e.n === '' && e.d === '') return NaN;
-    const w = e.w === '' || e.w === '.' ? 0 : Number(e.w);
+    if (e.ft === '' && e.w === '' && e.n === '' && e.d === '') return NaN;
+    const w = (e.ft === '' ? 0 : Number(e.ft) * 12) + (e.w === '' || e.w === '.' ? 0 : Number(e.w));
     let f = 0;
     if (e.n !== '' || e.d !== '') {
       if (e.n === '' || e.d === '' || Number(e.d) === 0) return NaN;
@@ -253,34 +253,43 @@
     return v;
   }
 
-  // Value as whole + stacked fraction, rounded to the chosen precision.
-  function fracHtml(v) {
+  // Inches as whole + stacked fraction, rounded to the chosen precision.
+  // feet: values of 12" or more are shown as feet and inches, e.g. 16' 0½".
+  function fracHtml(v, feet) {
     if (!isFinite(v)) return 'Error';
     const d = Number(state.calc.prec) || 16;
-    let parts = Math.round(Math.abs(v) * d);
-    const w = Math.floor(parts / d), f = parts % d, g = f ? gcdInt(f, d) : 1;
+    const parts = Math.round(Math.abs(v) * d);
+    let w = Math.floor(parts / d);
+    const f = parts % d, g = f ? gcdInt(f, d) : 1;
     const sign = v < 0 && parts ? '−' : '';
+    let ft = '';
+    if (feet && w >= 12) { ft = Math.floor(w / 12) + '\' '; w %= 12; }
     const fr = f ? `<span class="fr"><span>${f / g}</span><span>${d / g}</span></span>` : '';
-    return sign + (w || !f ? w : '') + fr;
+    if (ft && !w && !f) return sign + ft.trim();
+    return sign + ft + (w || !f || ft ? w : '') + fr + '"';
   }
   function gcdInt(a, b) { return b ? gcdInt(b, a % b) : a; }
 
   function entryHtml(e) {
-    if ('v' in e) return fracHtml(e.v);
+    if ('v' in e) return fracHtml(e.v, true);
     const ph = s => s === '' ? '<span class="ph">?</span>' : esc(s);
     const fr = (e.n !== '' || e.d !== '') ? `<span class="fr"><span>${ph(e.n)}</span><span>${ph(e.d)}</span></span>` : '';
-    return (e.neg ? '−' : '') + esc(e.w) + fr;
+    const inch = e.w + fr;
+    return (e.neg ? '−' : '') + (e.ft !== '' ? esc(e.ft) + '\' ' : '') + (inch ? esc(e.w) + fr + '"' : '');
   }
 
-  const itemsHtml = items => items.map(x => typeof x === 'number' ? fracHtml(x) : OPS[x]).join(' ');
+  const itemsHtml = items => items.map(x => typeof x === 'number' ? fracHtml(x, true) : OPS[x]).join(' ');
 
   function renderKeypad() {
     if (!state.calc) return;
     const line = $('kp-line');
-    let h, dec = '';
+    let h, dec = '', sub = '';
     if (kp.shown) {
-      h = `<span class="dim">${itemsHtml(kp.shown.items)} =</span> <b>${fracHtml(kp.shown.v)}</b>`;
-      if (isFinite(kp.shown.v)) dec = '(' + +kp.shown.v.toFixed(6) + ')';
+      h = `<span class="dim">${itemsHtml(kp.shown.items)} =</span> <b>${fracHtml(kp.shown.v, true)}</b>`;
+      if (isFinite(kp.shown.v)) {
+        dec = '(' + +kp.shown.v.toFixed(6) + ')';
+        if (Math.abs(kp.shown.v) >= 12) sub = fracHtml(kp.shown.v) + ' ' + dec;
+      }
     } else {
       h = `<span class="dim">${itemsHtml(kp.items)}</span> ` + (kp.entry ? `<b>${entryHtml(kp.entry)}</b>` : (kp.items.length ? '' : '<b>0</b>'));
       const ev = entryValue(kp.entry);
@@ -289,8 +298,9 @@
     line.innerHTML = h;
     line.classList.toggle('bad', !!(kp.shown && !isFinite(kp.shown.v)));
     line.scrollLeft = line.scrollWidth;
-    $('kp-dec').textContent = dec;
-    $('kp-mem').textContent = state.calc.mem != null ? 'M ' + O.formatFraction(state.calc.mem, Number(state.calc.prec) || 16).replace('"', '') : '';
+    $('kp-sub').innerHTML = sub;
+    $('kp-dec').textContent = sub ? '' : dec;
+    $('kp-mem').textContent = state.calc.mem != null ? 'M ' + O.formatFraction(state.calc.mem, Number(state.calc.prec) || 16, { feet: true }) : '';
   }
 
   // The number the memory keys act on: the entry being typed, else the last result.
@@ -312,7 +322,7 @@
     } else if (k === 'neg') {
       if (kp.shown) { const v = kp.shown.v; kp.shown = null; kp.items = []; if (isFinite(v)) kp.entry = { v: -v }; }
       else if (kp.entry) { if ('v' in kp.entry) kp.entry.v = -kp.entry.v; else kp.entry.neg = !kp.entry.neg; }
-      else kp.entry = { neg: true, w: '', n: '', d: '' };
+      else kp.entry = { neg: true, ft: '', w: '', n: '', d: '' };
     } else if (OPS[k]) {
       if (kp.shown) { if (!isFinite(kp.shown.v)) return; kp.items = [kp.shown.v]; kp.shown = null; }
       else if (kp.entry) {
@@ -322,6 +332,11 @@
       } else if (kp.items.length && typeof kp.items[kp.items.length - 1] !== 'number') { kp.items.pop(); }
       else if (!kp.items.length) kp.items.push(0);
       kp.items.push(k);
+    } else if (k === 'ft') {
+      // Digits typed so far become feet; the next whole-number digits are inches.
+      const e = kp.entry;
+      if (!e || 'v' in e || kp.shown || e.ft !== '' || e.w === '' || e.w.includes('.')) return;
+      e.ft = e.w; e.w = '';
     } else if (k === '=') {
       if (kp.shown) return;
       if (kp.entry) {
@@ -339,10 +354,11 @@
       if (kp.shown) { kp.shown = null; kp.items = []; }
       if (!kp.entry || 'v' in kp.entry) {
         if (key === 'b') { if (kp.entry) kp.entry = null; renderKeypad(); return; }
-        kp.entry = { neg: false, w: '', n: '', d: '' };
+        kp.entry = { neg: false, ft: '', w: '', n: '', d: '' };
       }
       const e = kp.entry;
-      if (key === 'b') e[field] = e[field].slice(0, -1);
+      if (key === 'b' && field === 'w' && e.w === '' && e.ft !== '') { e.w = e.ft; e.ft = ''; } // undo Feet
+      else if (key === 'b') e[field] = e[field].slice(0, -1);
       else if (key === '.' && e.w.includes('.')) return;
       else if (e[field].replace('.', '').length < 6) e[field] += key;
     }
